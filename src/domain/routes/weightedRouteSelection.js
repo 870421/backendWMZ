@@ -1,7 +1,8 @@
 // Choice among the ORS candidates with the user's weights (ADR-023). It generalises the cost of
 // ADR-014: with a shade weight of 50 % and a 25 % detour it is exactly the Shaded Route of PBI-5.4.
 // Since PBI-18 (ADR-036) the extra time of the user is a number of minutes (maxExtraSeconds); the
-// factor is kept for the Shaded Route of PBI-5.4.
+// factor is kept for the Shaded Route of PBI-5.4. Since ADR-040 those minutes are a margin the user
+// accepts: within them the route that suits the preferences best is chosen, not the cheapest one.
 const MAX_DURATION_FACTOR = 1.25;
 const MIN_IMPROVEMENT_PERCENTAGE_POINTS = 5;
 
@@ -66,9 +67,22 @@ function improves(route, weights, fastestPenalty) {
   );
 }
 
+// The order of the routes within the limit. With the minutes of the user (ADR-040) they are a margin
+// they accept: the route that suits the preferences best wins, and time only breaks ties. With the
+// factor of the Shaded Route and the recommended route (ADR-014, ADR-023), the cost weighs time too.
+function byMinutes(weights) {
+  return (left, right) =>
+    exposurePenalty(left, weights) - exposurePenalty(right, weights) ||
+    left.duration - right.duration;
+}
+
+function byCost(weights) {
+  return (left, right) => weightedCost(left, weights) - weightedCost(right, weights);
+}
+
 /**
- * @param {object} [limit] maxExtraSeconds (the minutes of the user, ADR-036) or, without it,
- *   maxDurationFactor (the 25 % of the Shaded Route, ADR-014).
+ * @param {object} [limit] maxExtraSeconds (the minutes of the user, ADR-036 and ADR-040) or,
+ *   without it, maxDurationFactor (the 25 % of the Shaded Route, ADR-014).
  */
 function selectWeightedRoute(
   routes,
@@ -92,12 +106,16 @@ function selectWeightedRoute(
   const better = routes.filter(
     (route) => route !== fastest && improves(route, weights, fastestPenalty)
   );
+  const inMinutes = maxExtraSeconds !== null;
   const eligible = better
     .filter((route) => route.duration <= maximumDuration)
-    .sort((left, right) => weightedCost(left, weights) - weightedCost(right, weights));
+    .sort(inMinutes ? byMinutes(weights) : byCost(weights));
 
   const selected = eligible[0] || null;
-  if (!selected || weightedCost(selected, weights) >= weightedCost(fastest, weights)) {
+  // With minutes, an improvement of 5 points within them is enough: the user accepted that time.
+  const paysOff =
+    selected && (inMinutes || weightedCost(selected, weights) < weightedCost(fastest, weights));
+  if (!paysOff) {
     // There are routes that suit the preferences better, but all of them take longer than the extra
     // time the user accepts (ADR-036): the fastest one is shown and the user is told why.
     const tooLong = better.filter((route) => route.duration > maximumDuration);

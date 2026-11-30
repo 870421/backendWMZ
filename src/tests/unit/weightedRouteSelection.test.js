@@ -162,6 +162,57 @@ describe('weighted route selection', () => {
       );
     });
 
+    describe('the minutes are a margin the user accepts (ADR-040)', () => {
+      // 1 min more and 10 points shadier: the cost of ADR-023 rejected it.
+      const oneMinute = [route('fast', 990, 30), route('shadier', 1056, 40)];
+
+      it('takes the route that suits the answers best within the minutes', () => {
+        expect(selectWeightedRoute(oneMinute, shade, { maxExtraSeconds: 900 })).toMatchObject({
+          status: 'selected',
+          selected: { id: 'shadier' },
+          additionalDurationSeconds: 66
+        });
+        // The same routes with the factor of the Shaded Route keep the cost of ADR-023.
+        expect(selectWeightedRoute(oneMinute, shade, { maxDurationFactor: 1.25 }).status).toBe(
+          'no_better_alternative'
+        );
+      });
+
+      it('takes the best one even if it uses almost all the minutes', () => {
+        const routes = [route('fast', 600, 20), route('bit', 660, 40), route('park', 1440, 90)];
+
+        expect(selectWeightedRoute(routes, shade, { maxExtraSeconds: 900 }).selected).toMatchObject(
+          { id: 'park' }
+        );
+        // Never beyond them.
+        expect(selectWeightedRoute(routes, shade, { maxExtraSeconds: 600 }).selected).toMatchObject(
+          { id: 'bit' }
+        );
+      });
+
+      it('breaks a tie with the shorter route', () => {
+        const routes = [route('fast', 600, 20), route('long', 900, 60), route('short', 700, 60)];
+
+        expect(selectWeightedRoute(routes, shade, { maxExtraSeconds: 900 }).selected).toMatchObject(
+          { id: 'short' }
+        );
+      });
+
+      it('still asks for an improvement of at least 5 points', () => {
+        const routes = [route('fast', 600, 40), route('slightly', 660, 44)];
+
+        expect(selectWeightedRoute(routes, shade, { maxExtraSeconds: 900 }).status).toBe(
+          'no_better_alternative'
+        );
+      });
+
+      it('does not depend on how much each answer weighs, only on what it improves', () => {
+        expect(
+          selectWeightedRoute(oneMinute, { shade: 5, sun: 0 }, { maxExtraSeconds: 900 }).selected
+        ).toMatchObject({ id: 'shadier' });
+      });
+    });
+
     it('keeps no_better_alternative for the factor of the Shaded Route (PBI-5.4)', () => {
       const result = selectWeightedRoute(
         [route('fast', 600, 0), route('long', 600 * MAX_DURATION_FACTOR + 1, 100)],
