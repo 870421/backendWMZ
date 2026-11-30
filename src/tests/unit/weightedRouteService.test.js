@@ -284,8 +284,10 @@ describe('weighted route service', () => {
     });
 
     it('keeps the fastest route when the green is not worth the extra time', async () => {
+      // With a percentage (the recommended route) the cost of ADR-023 still weighs the time; with
+      // the minutes of the user they are a margin (ADR-040).
       const result = await calculateWeightedRouteComparison(
-        { ...input, weights: { vegetation: 5 } },
+        { ...input, maxDetourPercentage: 25, weights: { vegetation: 5 } },
         dependencies
       );
 
@@ -410,13 +412,14 @@ describe('weighted route service', () => {
     });
 
     it('minds a tailwind less: with the same weight it only avoids the headwind', async () => {
+      // With the cost of ADR-023 (a percentage, as the recommended route), where the weight counts.
       const weights = { wind: 30 };
       const headwind = await calculateWeightedRouteComparison(
-        { ...input, weights, wind: northWind },
+        { ...input, maxDetourPercentage: 25, weights, wind: northWind },
         dependencies
       );
       const tailwind = await calculateWeightedRouteComparison(
-        { ...input, weights, wind: { speedKmh: 50, directionDeg: 180 } },
+        { ...input, maxDetourPercentage: 25, weights, wind: { speedKmh: 50, directionDeg: 180 } },
         dependencies
       );
 
