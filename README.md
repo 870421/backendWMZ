@@ -908,6 +908,11 @@ se le pide `weight_factor` 1,25 hasta 5 minutos (como la Ruta Sombreada) y 1,4 c
 minutos son un tope, no una promesa: ORS no propone alternativas más largas que eso.
 `strategy.maximumExtraMinutes` dice el tope usado.
 
+Dentro de esos minutos se elige la alternativa que más cumple lo pedido (menor penalización media)
+si la mejora en al menos 5 puntos; con la misma, la más corta. El tiempo de más no se compara con la
+mejora, porque el usuario ya dijo cuánto acepta (ADR-040). `/recommended`, con su 25 %, sigue con el
+coste del ADR-023.
+
 ### `GET /api/route-preferences` y `PUT /api/route-preferences`
 
 Con sesión. `GET` devuelve las del usuario o las de por defecto si nunca guardó ninguna:
