@@ -143,10 +143,11 @@ async function getSegmentOpenness(segmentId) {
  * Openness of the street segment nearest to each point ([lng, lat]) within maxDistanceM, in the
  * same order; null where there is no segment or its openness has not been computed.
  */
-async function findOpennessNearPoints(points, maxDistanceM) {
+async function findOpennessNearPoints(points, maxDistanceM, timeoutMs = 20_000) {
   if (!points.length) return [];
-  const rows = await select(
-    `SELECT p.ord, o.openness
+  const rows = await withStatementTimeout(timeoutMs, (transaction) =>
+    select(
+      `SELECT p.ord, o.openness
      FROM jsonb_array_elements(CAST(:points AS jsonb)) WITH ORDINALITY AS p(item, ord)
      CROSS JOIN LATERAL (
        SELECT ST_SetSRID(ST_MakePoint((p.item ->> 0)::float8, (p.item ->> 1)::float8), 4326)
@@ -160,7 +161,9 @@ async function findOpennessNearPoints(points, maxDistanceM) {
      ) near ON true
      LEFT JOIN segment_openness o ON o.segment_id = near.id
      ORDER BY p.ord`,
-    { points: JSON.stringify(points), maxDistanceM }
+      { points: JSON.stringify(points), maxDistanceM },
+      transaction
+    )
   );
   return rows.map(({ openness }) => (openness === null ? null : Number(openness)));
 }

@@ -31,7 +31,13 @@ const { getZaragozaWeather } = require('../weather/weatherService');
 // How far the street segment of each piece of a route is searched for its openness (ADR-028).
 const OPENNESS_SEARCH_M = 10;
 const { calculateFastestRoute } = require('./fastestRouteService');
-const { evaluateRouteCandidates } = require('./routeCandidates');
+const {
+  evaluateRouteCandidates,
+  prepareRouteEvaluation,
+  evaluationTimeout
+} = require('./routeCandidates');
+const { opennessCache } = require('./routeMetricCache');
+const { searchRouteCandidates } = require('./searchRouteCandidates');
 
 /*
  * The wind of the request or, without one, the current Open-Meteo wind (PBI-7, cached five
@@ -58,7 +64,14 @@ async function resolveWind(requested, weights, weather) {
  * Each route with its wind exposure. Every straight piece takes the openness of the nearest street
  * segment (PBI-8.3), all in one query; with calm wind the exposure is 0 anyway and it is skipped.
  */
-async function withWindExposures(routes, wind, opennessRepository, evidence = null) {
+async function withWindExposures(
+  routes,
+  wind,
+  opennessRepository,
+  evidence = null,
+  known = new Map(),
+  remainingMs = null
+) {
   if (!wind) {
     return routes.map((route) => ({
       ...route,
@@ -66,21 +79,37 @@ async function withWindExposures(routes, wind, opennessRepository, evidence = nu
     }));
   }
   const piecesByRoute = routes.map((route) => routePieces(route.geometry));
-  const allPieces = piecesByRoute.flat();
-  const openness =
-    windIntensity(wind.speedKmh) > 0
-      ? await opennessRepository.findOpennessNearPoints(
-          allPieces.map((piece) => piece.midpoint),
-          OPENNESS_SEARCH_M
-        )
-      : [];
-  let offset = 0;
+  const keyOf = ({ midpoint }) => midpoint.join(',');
+  const shareOpenness = opennessRepository === defaultOpenness;
+  if (windIntensity(wind.speedKmh) > 0) {
+    const newPoints = new Map();
+    piecesByRoute.flat().forEach((piece) => {
+      const key = keyOf(piece);
+      if (!known.has(key)) {
+        const cached = shareOpenness ? opennessCache.get(key) : undefined;
+        if (cached === undefined) newPoints.set(key, piece.midpoint);
+        else known.set(key, cached);
+      }
+    });
+    if (newPoints.size) {
+      const deadline = remainingMs ? [evaluationTimeout(remainingMs)] : [];
+      const values = await opennessRepository.findOpennessNearPoints(
+        [...newPoints.values()],
+        OPENNESS_SEARCH_M,
+        ...deadline
+      );
+      [...newPoints.keys()].forEach((key, index) => {
+        const value = values[index] ?? DEFAULT_OPENNESS;
+        known.set(key, value);
+        if (shareOpenness) opennessCache.set(key, value);
+      });
+    }
+  }
   return routes.map((route, index) => {
-    const pieces = piecesByRoute[index].map((piece, pieceIndex) => ({
+    const pieces = piecesByRoute[index].map((piece) => ({
       ...piece,
-      openness: openness.length ? (openness[offset + pieceIndex] ?? DEFAULT_OPENNESS) : undefined
+      openness: known.get(keyOf(piece))
     }));
-    offset += pieces.length;
     // The wind of each piece is kept for the explanation of the route (PBI-19).
     if (evidence && Number.isInteger(route.routeIndex))
       evidence.windPieces.set(route.routeIndex, pieces);
@@ -120,7 +149,8 @@ async function calculateWeightedRouteComparison(
   input,
   {
     fastestRouteCalculator = calculateFastestRoute,
-    alternativesProvider = getAlternativeWalkingRoutes,
+    alternativesProvider,
+    candidateSearch = searchRouteCandidates,
     weather = getZaragozaWeather,
     opennessRepository = defaultOpenness,
     // Optional: filled with what was measured (wind, wind of each piece, shade of each segment) so the
@@ -157,19 +187,48 @@ async function calculateWeightedRouteComparison(
   }
 
   const { weightFactor } = limit;
-  const { routes, exposureStatus, reference } = await evaluateRouteCandidates(input, {
-    routesProvider: (points) => alternativesProvider(points, { weightFactor }),
+  const evaluationOptions = {
     includeShade: hasShadeWeight(weights),
     // The green percentage is also shown when shade or sun weigh: their segments are already known.
     includeVegetation: hasVegetationWeight(weights) || hasShadeWeight(weights),
     evidence,
     ...dependencies
-  });
-  const selection = selectWeightedRoute(
-    await withWindExposures(routes, wind, opennessRepository, evidence),
-    weights,
-    limit.selection
-  );
+  };
+  let evaluation;
+  if (!alternativesProvider && limit.selection.maxExtraSeconds !== undefined) {
+    const evaluator = prepareRouteEvaluation(input, evaluationOptions);
+    const openness = new Map();
+    evaluation = await candidateSearch({
+      evaluator,
+      weights,
+      wind,
+      weightFactor,
+      maxExtraSeconds: limit.selection.maxExtraSeconds,
+      evaluate: async (candidates, remainingMs) =>
+        withWindExposures(
+          await evaluator.evaluate(candidates, remainingMs),
+          wind,
+          opennessRepository,
+          evidence,
+          openness,
+          remainingMs
+        )
+    });
+  } else {
+    evaluation = await evaluateRouteCandidates(input, {
+      ...evaluationOptions,
+      routesProvider: (points) =>
+        (alternativesProvider ?? getAlternativeWalkingRoutes)(points, { weightFactor })
+    });
+    evaluation.routes = await withWindExposures(
+      evaluation.routes,
+      wind,
+      opennessRepository,
+      evidence
+    );
+  }
+  const { routes, exposureStatus, reference, search } = evaluation;
+  const selection = selectWeightedRoute(routes, weights, limit.selection);
   const status = exposureStatus || selection.status;
   const isSelected = status === 'selected';
 
@@ -186,7 +245,8 @@ async function calculateWeightedRouteComparison(
     greenChangePercentagePoints: isSelected ? selection.greenChangePercentagePoints : null,
     betterAlternativeExtraSeconds: selection.betterAlternativeExtraSeconds ?? null,
     candidatesEvaluated: routes.length,
-    strategy
+    strategy,
+    ...(search ? { candidateSearch: search } : {})
   };
 }
 

@@ -1,3 +1,5 @@
+const { signature } = require('./candidateGeometry');
+
 // Choice among the ORS candidates with the user's weights (ADR-023). It generalises the cost of
 // ADR-014: with a shade weight of 50 % and a 25 % detour it is exactly the Shaded Route of PBI-5.4.
 // Since PBI-18 (ADR-036) the extra time of the user is a number of minutes (maxExtraSeconds); the
@@ -73,7 +75,11 @@ function improves(route, weights, fastestPenalty) {
 function byMinutes(weights) {
   return (left, right) =>
     exposurePenalty(left, weights) - exposurePenalty(right, weights) ||
-    left.duration - right.duration;
+    left.duration - right.duration ||
+    left.distance - right.distance ||
+    (left.geometry && right.geometry
+      ? signature(left.geometry).localeCompare(signature(right.geometry), 'en')
+      : 0);
 }
 
 function byCost(weights) {

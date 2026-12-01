@@ -114,7 +114,7 @@ describe('OpenRouteService directions adapter', () => {
     await expect(getAlternativeWalkingRoutes({ origin, destination })).resolves.toHaveLength(2);
     const requestBody = JSON.parse(global.fetch.mock.calls[0][1].body);
     expect(requestBody.alternative_routes).toEqual({
-      target_count: 2,
+      target_count: 3,
       weight_factor: 1.25,
       share_factor: 0.8
     });
@@ -205,9 +205,10 @@ describe('OpenRouteService directions adapter', () => {
   it.each([
     [401, 502, 'Route provider is unavailable.'],
     [403, 502, 'Route provider is unavailable.'],
-    [429, 429, 'Route provider quota has been exceeded. Please try again shortly.'],
+    [429, 429, 'El servicio de rutas ha alcanzado su límite. Inténtalo más tarde.'],
     [500, 502, 'Route provider is unavailable.']
   ])('maps provider status %s to controlled status %s', async (providerStatus, status, message) => {
+    env.openRouteServiceApiKey = `test-status-${providerStatus}`;
     const json = jest.fn(async () => ({ sensitive: 'provider body' }));
     global.fetch.mockResolvedValue({ ok: false, status: providerStatus, json });
 
@@ -215,7 +216,7 @@ describe('OpenRouteService directions adapter', () => {
       status,
       message
     });
-    expect(json).not.toHaveBeenCalled();
+    expect(json).toHaveBeenCalledTimes(providerStatus === 403 ? 1 : 0);
   });
 
   it.each([

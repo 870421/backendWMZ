@@ -891,9 +891,10 @@ Con todo en «Me da igual» los pesos son 0 y solo se calcula la ruta rápida (`
 
 **Tiempo extra en minutos** (`extraMinutes`): 0, 2, 5, 10 o 15, 5 por defecto. Una alternativa vale
 si dura como mucho la más rápida más esos minutos. Si hay alternativas mejores pero todas se pasan,
-`status` es `over_extra_time` (con `no_better_alternative` no hay ninguna mejor). A OpenRouteService
-se le pide `weight_factor` 1,25 hasta 5 minutos (como la Ruta Sombreada) y 1,4 con 10 y 15; los
-minutos son un tope, no una promesa: ORS no propone alternativas más largas que eso.
+`status` es `over_extra_time` (con `no_better_alternative` no hay ninguna mejor entre los
+recorridos evaluados). A OpenRouteService se le pide inicialmente `weight_factor` 1,25 hasta
+5 minutos y 1,4 con 10 y 15, además de `share_factor: 0.8` y `target_count: 3`. El factor de ORS
+limita el coste relativo del proveedor. El backend aplica por separado el límite exacto de minutos.
 `strategy.maximumExtraMinutes` dice el tope usado.
 
 Dentro de esos minutos se elige la alternativa que más cumple lo pedido (menor penalización media)
@@ -922,6 +923,19 @@ una ruta (`POST /api/routes/preferred`): el tiempo solo marca las respuestas.
 
 ### `POST /api/routes/preferred`
 
+La búsqueda empieza con una consulta de hasta tres recorridos. Con margen, tiempo y cuota,
+permite hasta tres consultas con parámetros distintos y dos con un punto intermedio. El
+presupuesto de `ORS_SEARCH_MAX_CALLS` es 6, incluidos reintentos, tanto en desarrollo como en
+producción. El objetivo es 10 candidatos comparables. Los 6,5 s de `ORS_SEARCH_LATENCY_MS` acotan
+la ampliación. El número real depende de lo que responda ORS y de la deduplicación. Los parámetros
+de `.env.example` limitan Directions a 35 peticiones por 60 s, 1.800 por periodo diario y dos
+llamadas simultáneas, con reserva de 5 por minuto y 100 por periodo para recorridos básicos.
+La migración `20261201000001-create-directions-quota` coordina los procesos con la misma
+base de datos y clave. Se aplica con `npm run db:migrate` en local y con la migración habitual
+al desplegar. La caché es temporal, por proceso, y se desactiva con `ORS_DIRECTIONS_CACHE_SECONDS=0`.
+Consulta [la evaluación de candidatos](docs/route-candidates-evaluation.md) para reproducir
+la campaña y comparar configuraciones.
+
 El mismo cuerpo que `POST /api/routes/shaded` (puntos, `date`, `time` y `timeZone`) más
 `preferences` con las cuatro respuestas:
 
@@ -938,6 +952,9 @@ Devuelve `{ "comparison": { ... } }` con los campos del cálculo ponderado (ver 
 más abajo: `status`, `weights`, `wind`, `fastest`, `selected`, `additionalDurationSeconds`,
 `shadeChangePercentagePoints`, `windChangePoints`, `greenChangePercentagePoints`,
 `candidatesEvaluated`, `strategy`) más `preferences` (las respuestas y `hasPreference`).
+Cuando se ejecuta la búsqueda adaptativa, `candidateSearch` indica el número de peticiones
+efectivas (`calls`), recorridos recibidos, evaluados tras deduplicar y que tienen datos completos
+dentro del margen (`received`, `unique`, `eligible`), y si la cuota limitó la búsqueda.
 `POST /api/routes/weighted` ya no existe (`404`): los pesos no forman parte de la API.
 
 **Explicación (PBI-19, ADR-038).** `explanation` es `null` con `fastest_only`. Con una ruta elegida:
