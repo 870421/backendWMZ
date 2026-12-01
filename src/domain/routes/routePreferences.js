@@ -115,7 +115,6 @@ module.exports = {
   DEFAULT_SAVED_PREFERENCES,
   EXTRA_MINUTES_OPTIONS,
   PREFERENCE_WEIGHT,
-  SUN_SHADE_OPTIONS,
   alternativesWeightFactor,
   answersOf,
   hasPreference,
