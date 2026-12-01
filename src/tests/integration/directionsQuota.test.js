@@ -52,7 +52,7 @@ describe('shared quota and waypoint corridor (PostgreSQL/PostGIS)', () => {
     );
     try {
       const result = await findPromisingSegments(reference, [reference], 110, 1500);
-      expect(result.length).toBeLessThanOrEqual(42);
+      expect(result.length).toBeLessThanOrEqual(72);
       expect(result).toContainEqual(
         expect.objectContaining({
           segmentId: id,

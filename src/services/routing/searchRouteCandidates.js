@@ -24,6 +24,7 @@ function requestCapacity(active) {
   if (active >= 10) return 1;
   if (active >= 5) return 3;
   if (active >= 3) return 6;
+  if (active >= 2) return 14;
   return Infinity;
 }
 
@@ -62,9 +63,9 @@ async function runSearch(
   let reference;
   let stopReason;
   let cacheHits = 0;
+  let comparable = 0;
   let limitedByQuota = false;
   let providerBusy = false;
-  let stagnantWaves = 0;
   const pointPair = evaluator.points;
   const profileKey = (share, weight) => `${share}:${weight}`;
   const profilesUsed = new Set([profileKey(INITIAL_SHARE, weightFactor)]);
@@ -103,6 +104,7 @@ async function runSearch(
     try {
       const evaluated = await runWithin(() => evaluate(candidates, remainingMs), remainingMs);
       routes.push(...evaluated);
+      comparable += evaluated.filter((route) => hasRequiredExposure(route, weights)).length;
     } catch (error) {
       if (error.status !== 504) throw error;
       stopReason = 'deadline';
@@ -142,7 +144,7 @@ async function runSearch(
   function canExpand() {
     budget.maxCalls = Math.max(budget.calls, Math.min(budget.maxCalls, requestCapacity(active())));
     if (!stopReason && remainingMs() < 500) stopReason = 'deadline';
-    if (!stopReason && counts.withinTime >= config.target) stopReason = 'target';
+    if (!stopReason && comparable >= config.target) stopReason = 'target';
     if (!stopReason && !hasRequiredExposure(routes[0], weights))
       stopReason = 'missing_reference_data';
     if (!stopReason && (limitedByQuota || budget.remaining === 0)) stopReason = 'quota';
@@ -163,44 +165,53 @@ async function runSearch(
     await measure(gather(saved.flatMap(({ routes: cached }) => cached)));
   }
 
-  async function explore(queue, waypoint = false) {
-    while (queue.length && canExpand()) {
-      const width = Math.min(
-        config.parallel ?? 1,
-        active() >= 3 ? 1 : Infinity,
-        budget.maxCalls - budget.calls,
-        budget.remaining ?? Infinity
+  async function explore(queue) {
+    const pending = new Map();
+    let next = 0;
+    function fillSlots() {
+      if (next >= queue.length || !canExpand()) return;
+      const parallel = active() >= 3 ? 1 : (config.parallel ?? 1);
+      const free = Math.min(
+        parallel - pending.size,
+        budget.maxCalls - budget.calls - (budget.pending || 0),
+        budget.remaining ?? Infinity,
+        queue.length - next
       );
-      const wave = queue.splice(0, width);
-      const pending = new Map(
-        wave.map((request, index) => [
+      for (let slot = 0; slot < free; slot += 1) {
+        const index = next;
+        const { request, waypoint = false } = queue[index];
+        next += 1;
+        pending.set(
           index,
           runWithin(request, remainingMs).then(
-            (candidates) => ({ index, candidates }),
+            (candidates) => ({ index, candidates, waypoint }),
             (error) => ({ index, error })
           )
-        ])
-      );
-      const before = counts.withinTime;
-      while (pending.size) {
-        // A faster provider response can be scored while another is still in flight.
-        // eslint-disable-next-line no-await-in-loop
-        const { index, candidates, error } = await Promise.race(pending.values());
-        pending.delete(index);
-        if (error) {
-          if (!RECOVERABLE.includes(error.status)) throw error;
-          if (error.status === 429 && error.reason !== 'budget') {
-            limitedByQuota ||= error.reason !== 'busy';
-            providerBusy ||= error.reason === 'busy';
-          }
-          if (remainingMs() <= 0) stopReason = 'deadline';
-        } else if (stopReason !== 'deadline') {
-          // eslint-disable-next-line no-await-in-loop
-          await measure(gather(candidates, waypoint));
-        }
+        );
       }
-      stagnantWaves = counts.withinTime === before ? stagnantWaves + 1 : 0;
-      if (stagnantWaves >= 2) break;
+    }
+
+    fillSlots();
+    while (pending.size) {
+      // Refill the provider slot while PostGIS scores the completed candidate batch.
+      // Only one evaluation at a time mutates the shared metric caches.
+      // eslint-disable-next-line no-await-in-loop
+      const { index, candidates, error, waypoint } = await Promise.race(pending.values());
+      pending.delete(index);
+      if (error) {
+        if (!RECOVERABLE.includes(error.status)) throw error;
+        if (error.status === 429 && error.reason !== 'budget') {
+          limitedByQuota ||= error.reason !== 'busy';
+          providerBusy ||= error.reason === 'busy';
+        }
+        if (remainingMs() <= 0) stopReason = 'deadline';
+      } else if (stopReason !== 'deadline') {
+        const batch = gather(candidates, waypoint);
+        fillSlots();
+        // eslint-disable-next-line no-await-in-loop
+        await measure(batch);
+      }
+      fillSlots();
     }
   }
 
@@ -209,12 +220,13 @@ async function runSearch(
       profile.minSeconds <= maxExtraSeconds &&
       !profilesUsed.has(profileKey(profile.shareFactor, profile.weightFactor))
   );
-  const fetchProfile =
-    ({ shareFactor, weightFactor: weight }) =>
-    () =>
-      alternatives(pointPair, { ...optional, targetCount: 3, shareFactor, weightFactor: weight });
+  const fetchProfile = ({ shareFactor, weightFactor: weight }) => ({
+    request: () =>
+      alternatives(pointPair, { ...optional, targetCount: 3, shareFactor, weightFactor: weight })
+  });
   // Change the shared-length profile once, then use the corridor to find different streets.
   await explore(profiles.splice(0, prioritizeWaypoints ? 1 : 2).map(fetchProfile));
+  let viaRequests = [];
   if (config.waypointLimit && maxExtraSeconds >= 120 && canExpand()) {
     let waypoints = [];
     try {
@@ -236,14 +248,19 @@ async function runSearch(
       if (error.status !== 504) throw error;
       if (remainingMs() <= 0) stopReason = 'deadline';
     }
-    stagnantWaves = 0;
-    await explore(
-      waypoints.map((waypoint) => () => via(pointPair, waypoint, optional)),
-      true
-    );
+    viaRequests = waypoints.map((point) => ({
+      waypoint: true,
+      request: () => via(pointPair, point, optional)
+    }));
   }
-  stagnantWaves = 0;
-  await explore(profiles.map(fetchProfile));
+  // Sample several sectors, then mix wide profiles with the remaining waypoint requests.
+  await explore([
+    ...viaRequests.slice(0, 4),
+    ...profiles.slice(0, 2).map(fetchProfile),
+    ...viaRequests.slice(4, 8),
+    ...profiles.slice(2).map(fetchProfile),
+    ...viaRequests.slice(8)
+  ]);
   canExpand();
 
   const winner = selectWeightedRoute(routes, weights, {
@@ -259,7 +276,7 @@ async function runSearch(
       calls: budget.calls,
       cacheHits,
       evaluated: routes.length - Number(!evaluatedReference),
-      eligible: routes.filter((route) => hasRequiredExposure(route, weights)).length,
+      eligible: comparable,
       winnerPosition: winner.selected ? position.get(winner.selected.geometry) : null,
       limitedByQuota,
       stopReason: stopReason || 'sources_exhausted'

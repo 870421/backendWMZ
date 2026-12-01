@@ -36,6 +36,32 @@ const count = (response) => async (_, options) => {
 describe('V5 candidate maximization', () => {
   afterEach(() => jest.useRealTimers());
 
+  it('can score at least twenty distinct alternatives and keep the best after the first improvement', async () => {
+    let index = 0;
+    const next = () => {
+      index += 1;
+      return route(index, 80 - index * 3);
+    };
+    const collected = await searchRouteCandidates(
+      { ...input, maxExtraSeconds: 600 },
+      {
+        config: { ...config, maxCalls: 16, target: 20, waypointLimit: 12 },
+        readCache: () => [],
+        alternatives: count(() => [first, next(), next()]),
+        findWaypoints: async () =>
+          Array.from({ length: 12 }, (_, slot) => ({ lat: 41.654, lng: -0.891 + slot * 0.001 })),
+        via: async (locations, _, options) => count(() => [next()])(locations, options)
+      }
+    );
+    expect(collected.search).toMatchObject({
+      stopReason: 'target',
+      eligible: expect.any(Number)
+    });
+    expect(collected.search.eligible).toBeGreaterThanOrEqual(20);
+    expect(collected.search.calls).toBeLessThanOrEqual(16);
+    expect(collected.search.winnerPosition).toBe(collected.search.unique);
+  });
+
   it('chooses a fourth or later route, filters strict minutes before scoring, and holds the reference fixed', async () => {
     const second = route(1, 72);
     const third = route(2, 77);

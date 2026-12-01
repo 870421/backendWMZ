@@ -15,10 +15,11 @@ const { trips, WEATHER } = require('./candidateTrips');
 
 const WINDOW_LIMIT = 25;
 const CAMPAIGN_LIMIT = 300;
+const EXTENDED_SAMPLE = [0, 3, 7, 10, 12, 15, 17, 18, 23, 24, 27, 28];
 const directionalKey = ({ shareFactor, weightFactor, targetCount = 3 }) =>
   [shareFactor, weightFactor, targetCount].join('/');
 
-async function captureTrip(trip, capture) {
+async function captureTrip(trip, capture, previous) {
   const { input } = trip;
   const marginal = input.extraMinutes * 60;
   const evaluator = prepareRouteEvaluation(input, {
@@ -33,19 +34,22 @@ async function captureTrip(trip, capture) {
     initial,
     ...EXTRA_PROFILES.filter((p) => p.minSeconds <= marginal)
   ];
-  const profilesData = {};
+  const profilesData = previous?.profiles ?? {};
   const waypointsData = [];
   for (const profile of profiles) {
-    profilesData[directionalKey(profile)] = await capture(() =>
-      getAlternativeWalkingRoutes(evaluator.points, { ...profile, optional: true })
-    );
+    const key = directionalKey(profile);
+    if (!profilesData[key]) {
+      profilesData[key] = await capture(() =>
+        getAlternativeWalkingRoutes(evaluator.points, { ...profile, optional: true })
+      );
+    }
   }
   const reference = profilesData[directionalKey(initial)].routes[0];
   if (reference) {
     const available = [
       ...new Map(
         Object.entries(profilesData)
-          .slice(1, 5)
+          .slice(1, previous ? 3 : 5)
           .flatMap(([, value]) => value.routes)
           .map((route) => [JSON.stringify(route.geometry.coordinates), route])
       ).values()
@@ -57,20 +61,26 @@ async function captureTrip(trip, capture) {
       weights: input.weights,
       wind: WEATHER,
       extraSeconds: marginal,
-      limit: 6,
+      limit: previous ? 12 : 6,
       remainingMs: () => 10_000
     });
     for (const waypoint of waypoints) {
-      const observed = await capture(() =>
-        getWalkingRouteVia(evaluator.points, waypoint, { optional: true })
+      const saved = previous?.waypoints.find(
+        ({ waypoint: point }) => point.lat === waypoint.lat && point.lng === waypoint.lng
       );
-      waypointsData.push({ waypoint, ...observed });
+      if (saved && !saved.error) waypointsData.push({ ...saved, waypoint });
+      else {
+        const observed = await capture(() =>
+          getWalkingRouteVia(evaluator.points, waypoint, { optional: true })
+        );
+        waypointsData.push({ waypoint, ...observed });
+      }
     }
   }
   return { ...trip, profiles: profilesData, waypoints: waypointsData };
 }
 
-async function main(output) {
+async function main(output, previousArchive) {
   if (
     !process.argv.includes('--real') ||
     !output?.startsWith('/tmp/') ||
@@ -87,6 +97,8 @@ async function main(output) {
       if (error.code === 'ENOENT') return { requests: [], trips: [] };
       throw error;
     });
+  const previous = previousArchive ? JSON.parse(await readFile(previousArchive, 'utf8')) : null;
+  const sample = previous ? EXTENDED_SAMPLE.map((index) => trips[index]) : trips;
   const providerFetch = global.fetch;
   global.fetch = async (url, options) => {
     if (data.requests.length >= CAMPAIGN_LIMIT) throw new Error('Campaign call limit.');
@@ -117,23 +129,25 @@ async function main(output) {
     }
   }
 
-  for (const trip of trips) {
+  for (const trip of sample) {
     if (data.trips.some(({ name }) => name === trip.name)) {
       // Checkpoint already captured.
     } else {
       try {
-        data.trips.push(await captureTrip(trip, capture));
+        const recorded = previous?.trips.find(({ name }) => name === trip.name);
+        if (previous && !recorded) throw new Error('Trip missing from previous capture.');
+        data.trips.push(await captureTrip(trip, capture, recorded));
       } finally {
         await writeFile(output, JSON.stringify(data), { mode: 0o600 });
       }
       process.stderr.write(
-        `Captured ${data.trips.length}/30 trips, ${data.requests.length} Directions calls\n`
+        `Captured ${data.trips.length}/${sample.length} trips, ${data.requests.length} Directions calls\n`
       );
     }
   }
 }
 
-main(process.argv[3])
+main(process.argv[3], process.argv[4])
   .catch((error) => {
     process.stderr.write(
       `Capture stopped (${error.status ?? error.original?.code ?? error.name})\n`

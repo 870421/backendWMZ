@@ -18,13 +18,22 @@ const routeKey = ({ geometry, duration }) => `${duration}:${signature(geometry)}
 const profileKey = ({ shareFactor, weightFactor, targetCount = 3 }) =>
   [shareFactor, weightFactor, targetCount].join('/');
 const viaKey = ({ lat, lng }) => `${lat}/${lng}`;
-const OPTIONS = [1, 3, 6, 8, 10].flatMap((maxCalls) =>
-  [5, 10, 15, 20].flatMap((target) =>
-    [3000, 5000, 8000, 10000].map((latencyMs) => ({ maxCalls, target, latencyMs }))
+const EXTENDED = process.argv.includes('--extended');
+const VERSION = EXTENDED ? 'V6' : 'V5';
+const OPTIONS = (EXTENDED ? [8, 10, 12, 14, 16] : [1, 3, 6, 8, 10]).flatMap((maxCalls) =>
+  (EXTENDED ? [10, 15, 20, 30] : [5, 10, 15, 20]).flatMap((target) =>
+    (EXTENDED ? [5000, 8000, 10000] : [3000, 5000, 8000, 10000]).map((latencyMs) => ({
+      maxCalls,
+      target,
+      latencyMs
+    }))
   )
 );
 const BASELINE = { maxCalls: 6, target: 10, latencyMs: 6500, waypointLimit: 2 };
-const PREFERRED = { maxCalls: 8, target: 10, latencyMs: 8000 };
+const PREFERRED = EXTENDED
+  ? { maxCalls: 16, target: 20, latencyMs: 10000 }
+  : { maxCalls: 8, target: 10, latencyMs: 8000 };
+const WAYPOINT_LIMIT = EXTENDED ? 12 : 6;
 const identifier = (policy) => [policy.maxCalls, policy.target, policy.latencyMs].join('/');
 
 function timeline() {
@@ -76,16 +85,22 @@ async function measure(trip) {
       }
       if (trip.waypoints.length) {
         const start = performance.now();
-        const [reference] = trip.profiles[profileKey({ shareFactor: 0.8, weightFactor })].routes;
+        const initial = trip.profiles[profileKey({ shareFactor: 0.8, weightFactor })].routes;
+        const [reference] = initial;
+        const next =
+          trip.profiles[profileKey({ shareFactor: 0.6, weightFactor: 1.4 })]?.routes ?? [];
+        const seen = createCandidateSet();
         await findRouteWaypoints({
           reference,
-          candidates: unique.slice(0, 7),
+          candidates: EXTENDED ? [...initial, ...next].filter(seen.add) : unique.slice(0, 7),
           evaluator,
           weights,
           wind,
           extraSeconds: maxExtraSeconds,
-          limit: 6,
+          limit: WAYPOINT_LIMIT,
           remainingMs: () => 10_000
+        }).catch((error) => {
+          if (error.status !== 504) throw error;
         });
         waypointMs = performance.now() - start;
       }
@@ -183,7 +198,7 @@ async function replay(trip, metrics, variant, policy, warmed = new Map()) {
     },
     clock: time.now,
     active: () => 1,
-    prioritizeWaypoints: variant !== 'V5-profiles-first',
+    prioritizeWaypoints: variant !== `${VERSION}-profiles-first`,
     readCache: () =>
       [...warmed]
         .filter(([key]) => key.split('/').length === 3)
@@ -198,7 +213,7 @@ async function replay(trip, metrics, variant, policy, warmed = new Map()) {
       if (remaining() <= 0) throw deadlineError();
       return work();
     },
-    config: { waypointLimit: 6, parallel: 2, ...policy }
+    config: { waypointLimit: WAYPOINT_LIMIT, parallel: 2, ...policy }
   };
   let result;
   if (variant === 'V0' || variant === 'V1') {
@@ -290,12 +305,12 @@ async function main(recording, output) {
     const before = await replay(trip, timing, 'V0');
     const initial = await replay(trip, timing, 'V1');
     const legacy = await replay(trip, timing, 'V4', BASELINE);
-    const preferred = await replay(trip, timing, 'V5', PREFERRED);
-    const profilesFirst = await replay(trip, timing, 'V5-profiles-first', PREFERRED);
+    const preferred = await replay(trip, timing, VERSION, PREFERRED);
+    const profilesFirst = await replay(trip, timing, `${VERSION}-profiles-first`, PREFERRED);
     const warmed = await replay(
       trip,
       timing,
-      'V5',
+      VERSION,
       PREFERRED,
       new Map(Object.entries(preferred.included))
     );
@@ -303,14 +318,19 @@ async function main(recording, output) {
       V0: store('V0', before, before, initial),
       V1: store('V1', initial, before, initial),
       V4: store('V4', legacy, before, initial),
-      V5: store('V5', preferred, before, initial),
-      'V5-profiles-first': store('V5-profiles-first', profilesFirst, before, initial),
-      'V5-warm': store('V5-warm', warmed, before, initial)
+      [VERSION]: store(VERSION, preferred, before, initial),
+      [`${VERSION}-profiles-first`]: store(
+        `${VERSION}-profiles-first`,
+        profilesFirst,
+        before,
+        initial
+      ),
+      [`${VERSION}-warm`]: store(`${VERSION}-warm`, warmed, before, initial)
     };
     for (const policy of OPTIONS) {
       const key = identifier(policy);
       const outcome =
-        key === identifier(PREFERRED) ? preferred : await replay(trip, timing, 'V5', policy);
+        key === identifier(PREFERRED) ? preferred : await replay(trip, timing, VERSION, policy);
       store(key, outcome, before, initial);
     }
     trips.push({
@@ -351,7 +371,7 @@ async function main(recording, output) {
           systemCpuMs: elapsedCpu.system / 1000,
           wallMs: Math.round(performance.now() - wall)
         },
-        policies: { V4: BASELINE, V5: PREFERRED },
+        policies: { V4: BASELINE, [VERSION]: PREFERRED },
         summary: Object.fromEntries(
           Object.entries(all).map(([name, rows]) => [name, aggregate(rows)])
         ),

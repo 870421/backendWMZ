@@ -32,7 +32,7 @@ function segmentWind(row, points, wind) {
 }
 
 function score(row, exposures, weights, points, wind) {
-  const shade = exposures.get(row.segmentId)?.shadeRatio;
+  const shade = exposures.get(Number(row.segmentId))?.shadeRatio;
   const route = {
     exposure: Number.isFinite(shade)
       ? { status: 'available', shadePercentage: shade * 100, sunPercentage: (1 - shade) * 100 }
@@ -42,6 +42,21 @@ function score(row, exposures, weights, points, wind) {
       row.greenRatio == null ? null : { status: 'available', greenPercentage: row.greenRatio * 100 }
   };
   return hasRequiredExposure(route, weights) ? exposurePenalty(route, weights) : Infinity;
+}
+
+// Prefer one location per part of the corridor before trying neighbouring streets.
+function acrossCorridor(rows) {
+  const sectors = new Map();
+  rows.forEach((row) => {
+    const sector = Math.min(5, Math.floor((row.progress ?? 0.5) * 6));
+    if (!sectors.has(sector)) sectors.set(sector, []);
+    sectors.get(sector).push(row);
+  });
+  const groups = [...sectors.values()];
+  const depth = Math.max(0, ...groups.map((group) => group.length));
+  return Array.from({ length: depth }, (_, index) =>
+    groups.map((group) => group[index]).filter(Boolean)
+  ).flat();
 }
 
 async function findRouteWaypoints({
@@ -60,8 +75,8 @@ async function findRouteWaypoints({
   const straightM = metresBetween(points.origin, points.destination);
   if (straightM < 250 || extraSeconds < 120 || remainingMs() < 600) return [];
   const rows = await findSegments(reference, candidates, radiusM, Math.min(1000, remainingMs()));
-  const shortlist = rows
-    .filter(
+  const shortlist = acrossCorridor(
+    rows.filter(
       (row) =>
         isInsideBbox([row.lng, row.lat], importConfig.zaragozaBbox) &&
         metresBetween(points.origin, row) > 60 &&
@@ -69,21 +84,21 @@ async function findRouteWaypoints({
         metresBetween(points.origin, row) + metresBetween(row, points.destination) <=
           reference.distance + extraSeconds * 1.4
     )
-    .slice(0, 14);
+  ).slice(0, Math.min(36, Math.max(14, limit * 3)));
   if (!shortlist.length || remainingMs() < 900) return [];
   const exposures = await evaluator.segmentExposures(
-    shortlist.map(({ segmentId }) => segmentId),
+    shortlist.map(({ segmentId }) => Number(segmentId)),
     remainingMs
   );
   const ordered = shortlist
     .map((row) => ({ ...row, penalty: score(row, exposures, weights, points, wind) }))
-    .filter(({ penalty }) => Number.isFinite(penalty))
     .sort((a, b) => a.penalty - b.penalty || a.offsetM - b.offsetM || a.segmentId - b.segmentId);
   const waypoints = [];
-  ordered.forEach(({ lat, lng }) => {
+  const separationM = Math.min(145, Math.max(65, straightM / 14));
+  acrossCorridor(ordered).forEach(({ lat, lng }) => {
     if (
       waypoints.length < limit &&
-      waypoints.every((point) => metresBetween(point, { lat, lng }) >= 130)
+      waypoints.every((point) => metresBetween(point, { lat, lng }) >= separationM)
     ) {
       waypoints.push({ lat, lng });
     }

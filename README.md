@@ -923,15 +923,17 @@ una ruta (`POST /api/routes/preferred`): el tiempo solo marca las respuestas.
 
 ### `POST /api/routes/preferred`
 
-La búsqueda V5 pide hasta tres recorridos en la primera llamada, reutiliza respuestas de
-Directions disponibles y amplía con parámetros distintos y puntos intermedios según el margen
-del usuario. El presupuesto predeterminado es de ocho llamadas (`ORS_SEARCH_MAX_CALLS`, rango
-1–10), incluidos los reintentos. Busca diez candidatos únicos dentro del margen
-(`ORS_SEARCH_TARGET`), con hasta seis puntos intermedios (`ORS_SEARCH_WAYPOINTS`) y hasta dos
-peticiones independientes en paralelo (`ORS_SEARCH_PARALLEL`). El plazo predeterminado de
-8 s (`ORS_SEARCH_LATENCY_MS`, máximo 10 s) abarca meteorología, Directions y PostGIS. Se conserva
-la mejor ruta evaluada si se agota el plazo. La presión de solicitudes en curso y la cuota
-disponible reducen la ampliación. Sin preferencias activas solo se solicita la ruta rápida.
+La búsqueda V6 pide hasta tres recorridos en la primera llamada, reutiliza respuestas de
+Directions disponibles y alterna parámetros y puntos intermedios de distintos sectores del
+trayecto. El presupuesto sin carga es de hasta dieciséis llamadas (`ORS_SEARCH_MAX_CALLS`, rango
+1–16), incluidos los reintentos. Busca hasta veinte candidatos comparables dentro del margen
+(`ORS_SEARCH_TARGET`, rango 3–30), con hasta doce puntos intermedios por defecto
+(`ORS_SEARCH_WAYPOINTS`, rango 0–18) y hasta dos peticiones independientes en paralelo
+(`ORS_SEARCH_PARALLEL`). El plazo predeterminado de 10 s (`ORS_SEARCH_LATENCY_MS`) abarca
+meteorología, Directions y PostGIS. Se conserva
+la mejor ruta evaluada si se agota el plazo. Con dos búsquedas en curso se reduce el techo a
+14 llamadas, con tres a 6, con cinco a 3 y con diez a 1. La cuota disponible puede limitarlo
+antes. Sin preferencias activas solo se solicita la ruta rápida.
 
 Los parámetros de `.env.example` limitan Directions a 35 peticiones por 60 s, 1.800 por periodo
 diario y dos llamadas simultáneas, con reserva de 5 por minuto y 100 por periodo para recorridos

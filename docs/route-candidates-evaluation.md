@@ -255,3 +255,100 @@ La captura contiene rutas públicas y tiempos. Una captura nueva puede dar resul
 si cambian el grafo, el proveedor o la base urbana. La prueba conservó las mismas condiciones
 solares y meteorológicas. El percentil 95 local no caracteriza el comportamiento de una VM
 de producción de 1 GiB y la carga sintética no mide sus consultas espaciales concurrentes.
+
+## Exploración por sectores V6
+
+La búsqueda empieza con el perfil inicial de hasta tres recorridos y una segunda configuración.
+PostGIS sondea nueve posiciones a ambos lados de la ruta rápida con consultas espaciales
+indexadas. Ordena los puntos por confort y los distribuye por sectores a lo largo del trayecto.
+Las peticiones con puntos intermedios se intercalan con perfiles más abiertos de ORS. La búsqueda
+continúa tras encontrar una mejora de cinco puntos y acumula las rutas válidas de cada respuesta
+hasta el objetivo, el plazo, la cuota o el presupuesto. La aplicación muestra los totales en
+«Ver detalle» como recorridos distintos y recorridos dentro del margen con datos para comparar.
+
+Para deduplicar una ruta con otra se exige al menos un 97 % de longitud dirigida compartida
+en ambas, un máximo de 35 m sin correspondencia y 2,5 m de tolerancia lateral en el emparejamiento.
+Los retrocesos de las rutas con puntos intermedios conservan su propio filtro.
+
+### Comparación de presupuestos
+
+Se capturaron 131 nuevas respuestas de ORS en doce trayectos, todas HTTP 200, con un máximo
+de 25 llamadas en cualquier ventana de 60 s. Se reutilizaron los perfiles generales y se
+compararon sin más llamadas reales techos de 8, 10, 12, 14 y 16 peticiones, objetivos de
+10, 15, 20 y 30 candidatos, y plazos de 5, 8 y 10 s.
+
+| Máximo de llamadas, objetivo 20 y plazo 10 s | Únicos medios | Máximo único | Nota media ↓ | Llamadas reproducidas |
+|---:|---:|---:|---:|---:|
+| 8 | 5,92 | 8 | 44,85 | 90 |
+| 10 | 7,25 | 10 | 44,85 | 112 |
+| 12 | 8,50 | 11 | 43,57 | 134 |
+| 14 | 9,67 | 12 | 43,39 | 156 |
+| 16 | 10,67 | 14 | 43,37 | 178 |
+
+En esos mismos trayectos, V5 produjo 6,25 candidatos únicos de media y una penalización de
+46,20. V6 mejoró seis recomendaciones, empató cinco y empeoró una. Con el presupuesto de 16
+tuvo una mediana estimada de 3,72 s y un p95 de 7,59 s. Un objetivo superior a 20 dio el mismo
+conjunto en esta campaña. Veinte candidatos
+comparables se verificaron con ORS simulado. La prueba real con la aplicación, Mercado Central–La Seo
+con «Por parques» y hasta 15 min extra, devolvió **13 candidatos comparables** en 7,37 s, con
+16 peticiones. El noveno ganó.
+
+Se eligen 16 llamadas cuando hay una sola búsqueda activa y cuota suficiente. Se reduce el techo
+a 14 con dos búsquedas activas, a 6 con tres, a 3 con cinco y a 1 con diez. Los límites compartidos
+siguen siendo 35 por minuto y 1.800 por periodo diario, con 5 y 100 reservadas para cálculo básico.
+La tasa en frío de la campaña, 14,83 llamadas por cálculo, equivale a unos dos cálculos intensivos
+por minuto bajo demanda sostenida con la misma clave. En situaciones de concurrencia la búsqueda usa
+menos llamadas por cálculo. La campaña aporta una comparación local con tráfico acotado y la
+latencia se reconstruye a partir de respuestas y costes espaciales observados.
+
+| Trayecto | Únicos V5 | Únicos V6 | Comparables V6 |
+|---|---:|---:|---:|
+| Carmen–Pilar | 5 | 13 | 13 |
+| Mercado Central–La Seo | 7 | 13 | 13 |
+| Europa–Aljafería | 4 | 4 | 1 |
+| Vía Universitas–Plaza Roma | 6 | 12 | 12 |
+| San Francisco–Parque Grande | 5 | 14 | 14 |
+| Parque Bruil–Parque Miraflores | 6 | 11 | 11 |
+| Parque Delicias–Castillo Palomar | 5 | 12 | 12 |
+| Torrero–Paraíso | 8 | 10 | 10 |
+| Valdespartera–Montecanal | 4 | 5 | 5 |
+| Delicias–Carmen | 10 | 12 | 12 |
+| Arrabal–Universidad | 7 | 13 | 13 |
+| Las Fuentes–Delicias | 8 | 9 | 9 |
+
+Nueve de doce trayectos llegaron a diez candidatos únicos o más. En Mercado Central–La Seo la
+preferencia controlada del experimento obtuvo una penalización 2,35 puntos mayor que V5. La
+prueba en la app usó la preferencia por parques y un margen de 15 minutos. El cálculo vuelve a
+medir el confort y puede recomendar otra ruta si cambian la fecha, el tiempo o las preferencias.
+
+### Evaluación de pgRouting
+
+La imagen oficial `pgrouting/pgrouting:17-3.5-3.8` se ejecutó en un contenedor de prueba con
+1 GiB de memoria y una copia de las geometrías públicas. Los 92.204 tramos produjeron 92.099
+aristas entre extremos diferentes y 65.053 vértices conectados al menos a una arista.
+`pgr_connectedComponents` encontró 213 componentes. La principal contenía 63.588 vértices
+(97,75 %). Se ensayó `pgr_KSP` por longitud con un corredor de 300 m alrededor de la referencia
+de ORS en diez trayectos. Generó 20 caminos brutos en nueve. Tras deduplicar quedaron una media
+de 10 y un máximo de 16 rutas adicionales distintas por trayecto. La consulta tardó entre 110 ms
+y 1,59 s, incluida la ejecución de `psql`, antes de puntuar el confort.
+
+En siete casos, al menos uno de los extremos de la geometría requirió un ajuste de más de 15 m.
+En Valdespartera–Montecanal el ajuste inicial fue de 395,9 m. Europa–Aljafería no tuvo camino en
+el corredor de prueba. Los caminos se midieron con el confort existente para evaluar interés,
+con duraciones inferidas a partir de la marcha de la referencia. Los resultados incluyen
+recorridos incompletos hasta los extremos solicitados. Para sustituir a ORS serían necesarios
+un grafo construido desde los nodos originales de OSM, reglas de acceso y cruce peatonal,
+conexión sobre aristas y duraciones e instrucciones contrastadas. La decisión actual conserva
+en ORS la generación de rutas peatonales completas. [Documentación del proyecto pgRouting](https://github.com/pgRouting/pgrouting).
+
+### Reproducción de la campaña ampliada
+
+Los perfiles generales de doce de los trayectos existentes se reutilizan del registro de V5.
+La campaña solicita solo los nuevos puntos intermedios. El archivo temporal V5 procede de la
+campaña reproducida en la revisión `ee0b6a3`. La repetición usa las mismas condiciones solares
+y meteorológicas para cada ruta y reconstruye latencias con el registro y PostGIS local.
+
+```bash
+node src/cli/captureCandidateCampaign.js --real /tmp/weathermapz-v6-campaign.json /tmp/weathermapz-v5-campaign.json
+node src/cli/replayCandidateCampaign.js /tmp/weathermapz-v6-campaign.json /tmp/weathermapz-v6-results.json --extended
+```

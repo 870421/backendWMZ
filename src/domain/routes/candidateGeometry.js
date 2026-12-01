@@ -1,7 +1,9 @@
 const METRES_PER_DEGREE = 111_195;
 const GRID_M = 8;
 const CLOSE_M = 5;
-const MIN_SHARED = 0.95;
+const MIN_SHARED = 0.97;
+const MAX_UNSHARED_M = 35;
+const SAME_PATH_LATERAL_M = 2.5;
 const ZARAGOZA_LONGITUDE_SCALE = 83_100;
 
 const signature = ({ coordinates }) =>
@@ -35,18 +37,20 @@ function describeGeometry({ coordinates }) {
   return { grid, samples, length };
 }
 
-function nearSample(sample, grid) {
+function nearSample(sample, grid, lateralM = CLOSE_M) {
   const x = Math.floor(sample.x / GRID_M);
   const y = Math.floor(sample.y / GRID_M);
   for (let i = x - 1; i <= x + 1; i += 1) {
     for (let j = y - 1; j <= y + 1; j += 1) {
-      const close = grid
-        .get(cell(i, j))
-        ?.some(
-          (other) =>
-            sample.ux * other.ux + sample.uy * other.uy > 0.8 &&
-            (sample.x - other.x) ** 2 + (sample.y - other.y) ** 2 <= CLOSE_M ** 2
+      const close = grid.get(cell(i, j))?.some((other) => {
+        const dx = sample.x - other.x;
+        const dy = sample.y - other.y;
+        return (
+          sample.ux * other.ux + sample.uy * other.uy > 0.8 &&
+          dx ** 2 + dy ** 2 <= CLOSE_M ** 2 &&
+          Math.abs(dx * other.uy - dy * other.ux) <= lateralM
         );
+      });
       if (close) return true;
     }
   }
@@ -56,11 +60,11 @@ function nearSample(sample, grid) {
 function sharesMostOfRoute(left, right) {
   if (!left.length || !right.length) return false;
   const shared = left.samples.reduce(
-    (sum, point) => sum + (nearSample(point, right.grid) ? point.length : 0),
+    (sum, point) => sum + (nearSample(point, right.grid, SAME_PATH_LATERAL_M) ? point.length : 0),
     0
   );
   // Keep short yet meaningful detours on long routes. This is intentionally conservative.
-  return shared >= left.length * MIN_SHARED && left.length - shared <= 65;
+  return shared >= left.length * MIN_SHARED && left.length - shared <= MAX_UNSHARED_M;
 }
 
 function createCandidateSet() {
