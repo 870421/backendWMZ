@@ -1,5 +1,6 @@
 const { sequelize } = require('../../config/database');
 const createRoutePreferences = require('../../repositories/migrations/20261123000001-create-route-preferences');
+const addByWeather = require('../../repositories/migrations/20261124000001-add-route-preferences-by-weather');
 const repository = require('../../repositories/routePreferencesRepository');
 const userRepository = require('../../repositories/userRepository');
 const { logger } = require('../../utils/logger');
@@ -11,6 +12,8 @@ const preferences = (overrides = {}) => ({
   avoidWind: false,
   preferParks: false,
   extraMinutes: 5,
+  // PBI-21: «Según el tiempo de hoy», stored with the answers.
+  byWeather: false,
   ...overrides
 });
 
@@ -92,10 +95,18 @@ describe('route preferences (PostgreSQL, PBI-18)', () => {
       await savedRoute(userId, 'Soleada', weights(0, 50, 0, 0), 25, { presetKey: 'sunny' });
     };
 
+    // The table as the later migrations leave it: PBI-21 adds by_weather (false for the rows that
+    // already exist).
+    async function recreateTable() {
+      const counts = await createRoutePreferences.up(queryInterface());
+      await addByWeather.up(queryInterface());
+      return counts;
+    }
+
     afterEach(async () => {
       // Back to the schema of the other tests.
       await sequelize.query('DROP TABLE IF EXISTS route_preferences');
-      await createRoutePreferences.up(queryInterface());
+      await recreateTable();
     });
 
     it('takes the route each user touched last, logs how many, and leaves the routes untouched', async () => {
@@ -120,7 +131,7 @@ describe('route preferences (PostgreSQL, PBI-18)', () => {
       const pablo = await newUser('pablo@correo.es');
       await createRoutePreferences.down(queryInterface());
 
-      const counts = await createRoutePreferences.up(queryInterface());
+      const counts = await recreateTable();
 
       expect(counts).toEqual({ users: 3, routes: 12, migrated: 2 });
       expect(info).toHaveBeenCalledWith(
