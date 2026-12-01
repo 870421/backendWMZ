@@ -923,13 +923,19 @@ una ruta (`POST /api/routes/preferred`): el tiempo solo marca las respuestas.
 
 ### `POST /api/routes/preferred`
 
-La búsqueda empieza con una consulta de hasta tres recorridos. Con margen, tiempo y cuota,
-permite hasta tres consultas con parámetros distintos y dos con un punto intermedio. El
-presupuesto de `ORS_SEARCH_MAX_CALLS` es 6, incluidos reintentos, tanto en desarrollo como en
-producción. El objetivo es 10 candidatos comparables. Los 6,5 s de `ORS_SEARCH_LATENCY_MS` acotan
-la ampliación. El número real depende de lo que responda ORS y de la deduplicación. Los parámetros
-de `.env.example` limitan Directions a 35 peticiones por 60 s, 1.800 por periodo diario y dos
-llamadas simultáneas, con reserva de 5 por minuto y 100 por periodo para recorridos básicos.
+La búsqueda V5 pide hasta tres recorridos en la primera llamada, reutiliza respuestas de
+Directions disponibles y amplía con parámetros distintos y puntos intermedios según el margen
+del usuario. El presupuesto predeterminado es de ocho llamadas (`ORS_SEARCH_MAX_CALLS`, rango
+1–10), incluidos los reintentos. Busca diez candidatos únicos dentro del margen
+(`ORS_SEARCH_TARGET`), con hasta seis puntos intermedios (`ORS_SEARCH_WAYPOINTS`) y hasta dos
+peticiones independientes en paralelo (`ORS_SEARCH_PARALLEL`). El plazo predeterminado de
+8 s (`ORS_SEARCH_LATENCY_MS`, máximo 10 s) abarca meteorología, Directions y PostGIS. Se conserva
+la mejor ruta evaluada si se agota el plazo. La presión de solicitudes en curso y la cuota
+disponible reducen la ampliación. Sin preferencias activas solo se solicita la ruta rápida.
+
+Los parámetros de `.env.example` limitan Directions a 35 peticiones por 60 s, 1.800 por periodo
+diario y dos llamadas simultáneas, con reserva de 5 por minuto y 100 por periodo para recorridos
+básicos.
 La migración `20261201000001-create-directions-quota` coordina los procesos con la misma
 base de datos y clave. Se aplica con `npm run db:migrate` en local y con la migración habitual
 al desplegar. La caché es temporal, por proceso, y se desactiva con `ORS_DIRECTIONS_CACHE_SECONDS=0`.
@@ -952,9 +958,11 @@ Devuelve `{ "comparison": { ... } }` con los campos del cálculo ponderado (ver 
 más abajo: `status`, `weights`, `wind`, `fastest`, `selected`, `additionalDurationSeconds`,
 `shadeChangePercentagePoints`, `windChangePoints`, `greenChangePercentagePoints`,
 `candidatesEvaluated`, `strategy`) más `preferences` (las respuestas y `hasPreference`).
-Cuando se ejecuta la búsqueda adaptativa, `candidateSearch` indica el número de peticiones
-efectivas (`calls`), recorridos recibidos, evaluados tras deduplicar y que tienen datos completos
-dentro del margen (`received`, `unique`, `eligible`), y si la cuota limitó la búsqueda.
+Cuando se ejecuta la búsqueda adaptativa, `candidateSearch` informa de peticiones efectivas
+(`calls`), geometrías recibidas (`received`), únicas (`unique`), descartes por similitud
+(`duplicates`) o retroceso (`backtracking`), candidatos dentro del margen (`withinTime`),
+evaluados (`evaluated`) y comparables (`eligible`). Incluye reutilización, posición de
+generación de la mejor alternativa y motivo de finalización.
 `POST /api/routes/weighted` ya no existe (`404`): los pesos no forman parte de la API.
 
 **Explicación (PBI-19, ADR-038).** `explanation` es `null` con `fastest_only`. Con una ruta elegida:

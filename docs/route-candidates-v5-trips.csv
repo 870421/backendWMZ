@@ -1,0 +1,181 @@
+trip,group,originalIndex,marginMinutes,weights,variant,received,unique,evaluated,duplicates,stopReason,valid,fastest,chosen,extraMinutes,status,winnerPosition,calls,reuse,latencyMs,associationMs,gainV0,gainV1,backtracking,eligible,limitedByQuota,withinTime,cacheHits
+Carmen–Pilar,centro,1,5,shade,V0,2,2,2,0,one_request,2,38.48285754061184,31.506262549810486,0.12000000000000076,selected,2,1,0,1035,581,0,0,,,,,
+Carmen–Pilar,centro,1,5,shade,V1,3,3,3,0,one_request,3,38.48285754061184,31.506262549810486,0.12000000000000076,selected,2,1,0,938,806,0,0,,,,,
+Carmen–Pilar,centro,1,5,shade,V4,14,4,,10,,4,38.48285754061184,31.506262549810486,0.12000000000000076,selected,2,6,0,1989,1031,0,0,0,4,False,,
+Carmen–Pilar,centro,1,5,shade,V5,15,5,5,10,sources_exhausted,5,38.48285754061184,31.506262549810486,0.12000000000000076,selected,2,7,0,2053,1233,0,0,0,5,False,5,0
+Carmen–Pilar,centro,1,5,shade,V5-profiles-first,15,5,5,10,sources_exhausted,5,38.48285754061184,31.506262549810486,0.12000000000000076,selected,2,7,0,2052,1233,0,0,0,5,False,5,0
+Carmen–Pilar,centro,1,5,shade,V5-warm,15,5,5,10,sources_exhausted,5,38.48285754061184,31.506262549810486,0.12000000000000076,selected,2,0,4,1388,1233,0,0,0,5,False,5,7
+España–Sitios,centro,2,2,sun,V0,2,2,2,0,one_request,2,48.366758089656344,38.97650838095107,0.23666666666666647,selected,2,1,0,542,434,0,-13.469867591276948,,,,,
+España–Sitios,centro,2,2,sun,V1,3,3,3,0,one_request,3,48.366758089656344,25.50664078967412,0.12333333333333295,selected,3,1,0,750,638,13.469867591276948,0,,,,,
+España–Sitios,centro,2,2,sun,V4,10,4,,6,,4,48.366758089656344,25.50664078967412,0.12333333333333295,selected,2,4,0,1388,842,13.469867591276948,0,0,4,False,,
+España–Sitios,centro,2,2,sun,V5,10,4,4,6,sources_exhausted,4,48.366758089656344,25.50664078967412,0.12333333333333295,selected,2,4,0,1388,842,13.469867591276948,0,0,4,False,4,0
+España–Sitios,centro,2,2,sun,V5-profiles-first,10,4,4,6,sources_exhausted,4,48.366758089656344,25.50664078967412,0.12333333333333295,selected,2,4,0,1289,842,13.469867591276948,0,0,4,False,4,0
+España–Sitios,centro,2,2,sun,V5-warm,10,4,4,6,sources_exhausted,4,48.366758089656344,25.50664078967412,0.12333333333333295,selected,2,0,2,956,842,13.469867591276948,0,0,4,False,4,4
+Universidad–España,centro,10,2,vegetation,V0,2,2,2,0,one_request,2,34.948786951595196,34.948786951595196,0,no_better_alternative,,1,0,616,373,0,0,,,,,
+Universidad–España,centro,10,2,vegetation,V1,3,3,3,0,one_request,3,34.948786951595196,34.948786951595196,0,no_better_alternative,,1,0,697,548,0,0,,,,,
+Universidad–España,centro,10,2,vegetation,V4,11,5,,6,,5,34.948786951595196,34.948786951595196,0,no_better_alternative,,5,0,1607,889,0,0,0,5,False,,
+Universidad–España,centro,10,2,vegetation,V5,12,9,9,3,calls,9,34.948786951595196,34.948786951595196,0,no_better_alternative,,8,0,2394,1731,0,0,0,9,False,9,0
+Universidad–España,centro,10,2,vegetation,V5-profiles-first,14,8,8,6,calls,8,34.948786951595196,34.948786951595196,0,no_better_alternative,,8,0,2072,1403,0,0,0,8,False,8,0
+Universidad–España,centro,10,2,vegetation,V5-warm,15,9,9,6,sources_exhausted,9,34.948786951595196,34.948786951595196,0,no_better_alternative,,1,7,1903,1731,0,0,0,9,False,9,8
+Mercado Central–La Seo,centro,,15,vegetation,V0,2,2,2,0,one_request,2,59.831337781707795,59.831337781707795,0,no_better_alternative,,1,0,430,307,0,0,,,,,
+Mercado Central–La Seo,centro,,15,vegetation,V1,3,3,3,0,one_request,3,59.831337781707795,59.831337781707795,0,no_better_alternative,,1,0,570,457,0,0,,,,,
+Mercado Central–La Seo,centro,,15,vegetation,V4,14,5,,9,,5,59.831337781707795,59.831337781707795,0,no_better_alternative,,6,0,1749,765,0,0,0,5,False,,
+Mercado Central–La Seo,centro,,15,vegetation,V5,16,7,7,9,calls,7,59.831337781707795,49.56263408501118,0.598333333333331,selected,6,8,0,1879,1067,10.268703696696612,10.268703696696612,0,7,False,7,0
+Mercado Central–La Seo,centro,,15,vegetation,V5-profiles-first,16,7,7,9,calls,7,59.831337781707795,49.56263408501118,0.598333333333331,selected,6,8,0,1879,1067,10.268703696696612,10.268703696696612,0,7,False,7,0
+Mercado Central–La Seo,centro,,15,vegetation,V5-warm,19,8,8,11,sources_exhausted,8,59.831337781707795,49.56263408501118,0.598333333333331,selected,7,1,5,1408,1217,10.268703696696612,10.268703696696612,0,8,False,8,8
+San Miguel–Plaza Santa Marta,centro,,0,shade+vegetation,V0,2,2,2,0,one_request,1,43.013175818929156,43.013175818929156,0,no_better_alternative,,1,0,611,487,0,0,,,,,
+San Miguel–Plaza Santa Marta,centro,,0,shade+vegetation,V1,3,3,3,0,one_request,1,43.013175818929156,43.013175818929156,0,no_better_alternative,,1,0,910,728,0,0,,,,,
+San Miguel–Plaza Santa Marta,centro,,0,shade+vegetation,V4,6,4,,2,,1,43.013175818929156,43.013175818929156,0,no_better_alternative,,2,0,1274,969,0,0,0,1,False,,
+San Miguel–Plaza Santa Marta,centro,,0,shade+vegetation,V5,6,4,1,2,sources_exhausted,1,43.013175818929156,43.013175818929156,0,no_better_alternative,,2,0,548,243,0,0,0,1,False,1,0
+San Miguel–Plaza Santa Marta,centro,,0,shade+vegetation,V5-profiles-first,6,4,1,2,sources_exhausted,1,43.013175818929156,43.013175818929156,0,no_better_alternative,,2,0,548,243,0,0,0,1,False,1,0
+San Miguel–Plaza Santa Marta,centro,,0,shade+vegetation,V5-warm,6,4,1,2,sources_exhausted,1,43.013175818929156,43.013175818929156,0,no_better_alternative,,0,1,243,243,0,0,0,1,False,1,2
+Santo Domingo–Plaza San Felipe,centro,,5,shade+wind+vegetation,V0,2,2,2,0,one_request,2,61.66776268663164,61.66776268663164,0,no_better_alternative,,1,0,561,437,0,0,,,,,
+Santo Domingo–Plaza San Felipe,centro,,5,shade+wind+vegetation,V1,3,3,3,0,one_request,3,61.66776268663164,61.66776268663164,0,no_better_alternative,,1,0,754,646,0,0,,,,,
+Santo Domingo–Plaza San Felipe,centro,,5,shade+wind+vegetation,V4,14,5,,8,,5,61.66776268663164,55.0697794558104,0.5250000000000009,selected,5,6,0,1883,1061,6.597983230821242,6.597983230821242,1,5,False,,
+Santo Domingo–Plaza San Felipe,centro,,5,shade+wind+vegetation,V5,14,5,5,8,sources_exhausted,5,61.66776268663164,55.0697794558104,0.5250000000000009,selected,5,6,0,1665,1062,6.597983230821242,6.597983230821242,1,5,False,5,0
+Santo Domingo–Plaza San Felipe,centro,,5,shade+wind+vegetation,V5-profiles-first,14,5,5,8,sources_exhausted,5,61.66776268663164,55.0697794558104,0.5250000000000009,selected,5,6,0,1665,1062,6.597983230821242,6.597983230821242,1,5,False,5,0
+Santo Domingo–Plaza San Felipe,centro,,5,shade+wind+vegetation,V5-warm,14,5,5,8,sources_exhausted,5,61.66776268663164,55.0697794558104,0.5250000000000009,selected,5,0,3,1206,1062,6.597983230821242,6.597983230821242,1,5,False,5,6
+Romareda–Aragón,avenidas,3,5,wind,V0,2,2,2,0,one_request,2,46.01325155208042,46.01325155208042,0,no_better_alternative,,1,0,167,16,0,0,,,,,
+Romareda–Aragón,avenidas,3,5,wind,V1,3,3,3,0,one_request,3,46.01325155208042,46.01325155208042,0,no_better_alternative,,1,0,163,22,0,0,,,,,
+Romareda–Aragón,avenidas,3,5,wind,V4,14,7,,7,,7,46.01325155208042,46.01325155208042,0,no_better_alternative,,6,0,983,43,0,0,0,7,False,,
+Romareda–Aragón,avenidas,3,5,wind,V5,12,10,10,2,target,10,46.01325155208042,46.01325155208042,0,no_better_alternative,,8,0,953,42,0,0,0,10,False,10,0
+Romareda–Aragón,avenidas,3,5,wind,V5-profiles-first,14,10,10,4,target,10,46.01325155208042,46.01325155208042,0,no_better_alternative,,8,0,940,46,0,0,0,10,False,10,0
+Romareda–Aragón,avenidas,3,5,wind,V5-warm,15,11,11,4,target,11,46.01325155208042,46.01325155208042,0,no_better_alternative,,1,7,299,47,0,0,0,11,False,11,8
+Europa–Aljafería,avenidas,8,0,sun,V0,2,2,2,0,one_request,1,22.556660640195652,22.556660640195652,0,no_better_alternative,,1,0,582,428,0,0,,,,,
+Europa–Aljafería,avenidas,8,0,sun,V1,3,3,3,0,one_request,1,22.556660640195652,22.556660640195652,0,over_extra_time,,1,0,743,638,0,0,,,,,
+Europa–Aljafería,avenidas,8,0,sun,V4,6,4,,2,,1,22.556660640195652,22.556660640195652,0,over_extra_time,,2,0,1055,848,0,0,0,1,False,,
+Europa–Aljafería,avenidas,8,0,sun,V5,6,4,1,2,sources_exhausted,1,22.556660640195652,22.556660640195652,0,no_better_alternative,,2,0,421,214,0,0,0,1,False,1,0
+Europa–Aljafería,avenidas,8,0,sun,V5-profiles-first,6,4,1,2,sources_exhausted,1,22.556660640195652,22.556660640195652,0,no_better_alternative,,2,0,421,214,0,0,0,1,False,1,0
+Europa–Aljafería,avenidas,8,0,sun,V5-warm,6,4,1,2,sources_exhausted,1,22.556660640195652,22.556660640195652,0,no_better_alternative,,0,1,214,214,0,0,0,1,False,1,2
+Paraíso–Plaza San Francisco,avenidas,,15,vegetation,V0,2,2,2,0,one_request,2,53.985543758391444,53.985543758391444,0,no_better_alternative,,1,0,470,342,0,-12.476875576760776,,,,,
+Paraíso–Plaza San Francisco,avenidas,,15,vegetation,V1,3,3,3,0,one_request,3,53.985543758391444,41.50866818163067,0.1283333333333341,selected,3,1,0,647,512,12.476875576760776,0,,,,,
+Paraíso–Plaza San Francisco,avenidas,,15,vegetation,V4,14,7,,7,,7,53.985543758391444,41.50866818163067,0.1283333333333341,selected,3,6,0,2282,1211,12.476875576760776,0,0,7,False,,
+Paraíso–Plaza San Francisco,avenidas,,15,vegetation,V5,16,9,9,7,calls,9,53.985543758391444,41.50866818163067,0.1283333333333341,selected,3,8,0,2483,1545,12.476875576760776,0,0,9,False,9,0
+Paraíso–Plaza San Francisco,avenidas,,15,vegetation,V5-profiles-first,16,9,9,7,calls,9,53.985543758391444,41.50866818163067,0.1283333333333341,selected,3,8,0,2483,1545,12.476875576760776,0,0,9,False,9,0
+Paraíso–Plaza San Francisco,avenidas,,15,vegetation,V5-warm,19,10,10,9,target,10,53.985543758391444,41.50866818163067,0.1283333333333341,selected,3,1,5,2124,1737,12.476875576760776,0,0,10,False,10,8
+Goya–Puerta del Carmen,avenidas,,0,shade+vegetation,V0,2,2,2,0,one_request,1,62.733936349453195,62.733936349453195,0,no_better_alternative,,1,0,623,479,0,0,,,,,
+Goya–Puerta del Carmen,avenidas,,0,shade+vegetation,V1,3,3,3,0,one_request,1,62.733936349453195,62.733936349453195,0,no_better_alternative,,1,0,1078,927,0,0,,,,,
+Goya–Puerta del Carmen,avenidas,,0,shade+vegetation,V4,6,3,,3,,1,62.733936349453195,62.733936349453195,0,no_better_alternative,,2,0,1202,927,0,0,0,1,False,,
+Goya–Puerta del Carmen,avenidas,,0,shade+vegetation,V5,6,3,1,3,sources_exhausted,1,62.733936349453195,62.733936349453195,0,no_better_alternative,,2,0,515,240,0,0,0,1,False,1,0
+Goya–Puerta del Carmen,avenidas,,0,shade+vegetation,V5-profiles-first,6,3,1,3,sources_exhausted,1,62.733936349453195,62.733936349453195,0,no_better_alternative,,2,0,515,240,0,0,0,1,False,1,0
+Goya–Puerta del Carmen,avenidas,,0,shade+vegetation,V5-warm,6,3,1,3,sources_exhausted,1,62.733936349453195,62.733936349453195,0,no_better_alternative,,0,1,240,240,0,0,0,1,False,1,2
+Vía Universitas–Plaza Roma,avenidas,,5,shade+wind+vegetation,V0,2,2,2,0,one_request,2,61.22546993623221,61.22546993623221,0,no_better_alternative,,1,0,596,489,0,0,,,,,
+Vía Universitas–Plaza Roma,avenidas,,5,shade+wind+vegetation,V1,3,3,3,0,one_request,3,61.22546993623221,61.22546993623221,0,no_better_alternative,,1,0,843,727,0,0,,,,,
+Vía Universitas–Plaza Roma,avenidas,,5,shade+wind+vegetation,V4,13,5,,7,,5,61.22546993623221,53.1790647413663,0.34499999999999886,selected,5,6,0,2296,1190,8.046405194865912,8.046405194865912,1,5,False,,
+Vía Universitas–Plaza Roma,avenidas,,5,shade+wind+vegetation,V5,14,6,6,7,sources_exhausted,6,61.22546993623221,53.1790647413663,0.34499999999999886,selected,4,7,0,2594,1610,8.046405194865912,8.046405194865912,1,6,False,6,0
+Vía Universitas–Plaza Roma,avenidas,,5,shade+wind+vegetation,V5-profiles-first,14,6,6,7,sources_exhausted,6,61.22546993623221,53.1790647413663,0.34499999999999886,selected,4,7,0,2594,1610,8.046405194865912,8.046405194865912,1,6,False,6,0
+Vía Universitas–Plaza Roma,avenidas,,5,shade+wind+vegetation,V5-warm,14,6,6,7,sources_exhausted,6,61.22546993623221,53.1790647413663,0.34499999999999886,selected,5,0,4,1789,1610,8.046405194865912,8.046405194865912,1,6,False,6,7
+Sagasta–Paseo de las Damas,avenidas,,2,shade,V0,2,2,2,0,one_request,2,43.0710191551459,43.0710191551459,0,no_better_alternative,,1,0,577,459,0,-14.574579534308704,,,,,
+Sagasta–Paseo de las Damas,avenidas,,2,shade,V1,3,3,3,0,one_request,3,43.0710191551459,28.496439620837194,0.023333333333332953,selected,3,1,0,818,680,14.574579534308704,0,,,,,
+Sagasta–Paseo de las Damas,avenidas,,2,shade,V4,10,5,,5,,4,43.0710191551459,28.496439620837194,0.023333333333332953,selected,2,4,0,1910,1322,14.574579534308704,0,0,4,False,,
+Sagasta–Paseo de las Damas,avenidas,,2,shade,V5,10,5,4,5,sources_exhausted,4,43.0710191551459,28.496439620837194,0.023333333333332953,selected,2,4,0,1688,1100,14.574579534308704,0,0,4,False,4,0
+Sagasta–Paseo de las Damas,avenidas,,2,shade,V5-profiles-first,10,5,4,5,sources_exhausted,4,43.0710191551459,28.496439620837194,0.023333333333332953,selected,2,4,0,1578,1100,14.574579534308704,0,0,4,False,4,0
+Sagasta–Paseo de las Damas,avenidas,,2,shade,V5-warm,10,5,4,5,sources_exhausted,4,43.0710191551459,28.496439620837194,0.023333333333332953,selected,2,0,2,1201,1100,14.574579534308704,0,0,4,False,4,4
+San Francisco–Parque Grande,parques,5,5,shade+vegetation,V0,2,2,2,0,one_request,2,41.30231644297208,41.30231644297208,0,no_better_alternative,,1,0,692,515,0,0,,,,,
+San Francisco–Parque Grande,parques,5,5,shade+vegetation,V1,3,3,3,0,one_request,3,41.30231644297208,41.30231644297208,0,no_better_alternative,,1,0,887,755,0,0,,,,,
+San Francisco–Parque Grande,parques,5,5,shade+vegetation,V4,14,5,,9,,5,41.30231644297208,41.30231644297208,0,no_better_alternative,,6,0,2118,1235,0,0,0,5,False,,
+San Francisco–Parque Grande,parques,5,5,shade+vegetation,V5,14,5,5,9,sources_exhausted,5,41.30231644297208,41.30231644297208,0,no_better_alternative,,6,0,1915,1235,0,0,0,5,False,5,0
+San Francisco–Parque Grande,parques,5,5,shade+vegetation,V5-profiles-first,14,5,5,9,sources_exhausted,5,41.30231644297208,41.30231644297208,0,no_better_alternative,,6,0,1895,1235,0,0,0,5,False,5,0
+San Francisco–Parque Grande,parques,5,5,shade+vegetation,V5-warm,14,5,5,9,sources_exhausted,5,41.30231644297208,41.30231644297208,0,no_better_alternative,,0,3,1413,1235,0,0,0,5,False,5,6
+Pilar–Parque del Agua,parques,7,10,shade,V0,2,2,2,0,one_request,2,85.01787101204893,85.01787101204893,0,no_better_alternative,,1,0,771,578,0,-11.507589145140003,,,,,
+Pilar–Parque del Agua,parques,7,10,shade,V1,3,3,3,0,one_request,3,85.01787101204893,73.51028186690893,2.6433333333333318,selected,3,1,0,1599,1381,11.507589145140003,0,,,,,
+Pilar–Parque del Agua,parques,7,10,shade,V4,14,5,,9,,5,85.01787101204893,73.51028186690893,2.6433333333333318,selected,3,6,0,3438,1901,11.507589145140003,0,0,5,False,,
+Pilar–Parque del Agua,parques,7,10,shade,V5,12,8,8,3,calls,8,85.01787101204893,73.51028186690893,2.6433333333333318,selected,3,8,0,3733,2611,11.507589145140003,0,1,8,False,8,0
+Pilar–Parque del Agua,parques,7,10,shade,V5-profiles-first,14,7,7,6,calls,7,85.01787101204893,73.51028186690893,2.6433333333333318,selected,3,8,0,3639,2370,11.507589145140003,0,1,7,False,7,0
+Pilar–Parque del Agua,parques,7,10,shade,V5-warm,21,9,9,11,sources_exhausted,9,85.01787101204893,73.36025962582393,3.051666666666665,selected,9,3,7,4113,3413,11.657611386225,0.15002224108499718,1,9,False,9,8
+Puente de Piedra–Parque Tío Jorge,parques,9,5,wind,V0,1,1,1,0,one_request,1,65.04692745836716,65.04692745836716,0,no_better_alternative,,1,0,111,2,0,0,,,,,
+Puente de Piedra–Parque Tío Jorge,parques,9,5,wind,V1,1,1,1,0,one_request,1,65.04692745836716,65.04692745836716,0,no_better_alternative,,1,0,113,2,0,0,,,,,
+Puente de Piedra–Parque Tío Jorge,parques,9,5,wind,V4,6,3,,3,,3,65.04692745836716,65.04692745836716,0,no_better_alternative,,6,0,1012,5,0,0,0,3,False,,
+Puente de Piedra–Parque Tío Jorge,parques,9,5,wind,V5,7,4,4,3,sources_exhausted,4,65.04692745836716,65.04692745836716,0,no_better_alternative,,7,0,903,6,0,0,0,4,False,4,0
+Puente de Piedra–Parque Tío Jorge,parques,9,5,wind,V5-profiles-first,7,4,4,3,sources_exhausted,4,65.04692745836716,65.04692745836716,0,no_better_alternative,,7,0,903,6,0,0,0,4,False,4,0
+Puente de Piedra–Parque Tío Jorge,parques,9,5,wind,V5-warm,7,4,4,3,sources_exhausted,4,65.04692745836716,65.04692745836716,0,no_better_alternative,,0,4,26,6,0,0,0,4,False,4,7
+Parque Bruil–Parque Miraflores,parques,,5,shade+wind+vegetation,V0,2,2,2,0,one_request,2,54.04351691445558,54.04351691445558,0,no_better_alternative,,1,0,834,539,0,0,,,,,
+Parque Bruil–Parque Miraflores,parques,,5,shade+wind+vegetation,V1,3,3,3,0,one_request,3,54.04351691445558,54.04351691445558,0,no_better_alternative,,1,0,899,776,0,0,,,,,
+Parque Bruil–Parque Miraflores,parques,,5,shade+wind+vegetation,V4,14,5,,9,,5,54.04351691445558,54.04351691445558,0,no_better_alternative,,6,0,2182,1247,0,0,0,5,False,,
+Parque Bruil–Parque Miraflores,parques,,5,shade+wind+vegetation,V5,15,6,6,9,sources_exhausted,6,54.04351691445558,54.04351691445558,0,no_better_alternative,,7,0,2289,1482,0,0,0,6,False,6,0
+Parque Bruil–Parque Miraflores,parques,,5,shade+wind+vegetation,V5-profiles-first,15,6,6,9,sources_exhausted,6,54.04351691445558,54.04351691445558,0,no_better_alternative,,7,0,2288,1482,0,0,0,6,False,6,0
+Parque Bruil–Parque Miraflores,parques,,5,shade+wind+vegetation,V5-warm,15,6,6,9,sources_exhausted,6,54.04351691445558,54.04351691445558,0,no_better_alternative,,0,4,1686,1482,0,0,0,6,False,6,7
+Pignatelli–Parque Grande,parques,,2,shade,V0,1,1,1,0,one_request,1,66.29743792877957,66.29743792877957,0,no_better_alternative,,1,0,355,242,0,0,,,,,
+Pignatelli–Parque Grande,parques,,2,shade,V1,1,1,1,0,one_request,1,66.29743792877957,66.29743792877957,0,no_better_alternative,,1,0,358,242,0,0,,,,,
+Pignatelli–Parque Grande,parques,,2,shade,V4,8,5,,3,,3,66.29743792877957,66.29743792877957,0,no_better_alternative,,5,0,1926,1190,0,0,0,3,False,,
+Pignatelli–Parque Grande,parques,,2,shade,V5,10,7,4,3,sources_exhausted,4,66.29743792877957,66.29743792877957,0,no_better_alternative,,7,0,1653,919,0,0,0,4,False,4,0
+Pignatelli–Parque Grande,parques,,2,shade,V5-profiles-first,10,7,4,3,sources_exhausted,4,66.29743792877957,66.29743792877957,0,no_better_alternative,,7,0,1537,919,0,0,0,4,False,4,0
+Pignatelli–Parque Grande,parques,,2,shade,V5-warm,10,7,4,3,sources_exhausted,4,66.29743792877957,66.29743792877957,0,no_better_alternative,,0,5,1021,919,0,0,0,4,False,4,7
+Parque Delicias–Castillo Palomar,parques,,5,sun,V0,2,2,2,0,one_request,2,62.4807386078989,55.4481126838909,0.0966666666666678,selected,2,1,0,571,464,0,-5.680583622232618,,,,,
+Parque Delicias–Castillo Palomar,parques,,5,sun,V1,3,3,3,0,one_request,3,62.4807386078989,49.76752906165828,0.030000000000001137,selected,3,1,0,806,687,5.680583622232618,0,,,,,
+Parque Delicias–Castillo Palomar,parques,,5,sun,V4,14,4,,9,,4,62.4807386078989,37.42137681428669,0.8483333333333329,selected,4,6,0,1737,910,18.02673586960421,12.346152247371592,1,4,False,,
+Parque Delicias–Castillo Palomar,parques,,5,sun,V5,15,5,5,9,sources_exhausted,5,62.4807386078989,37.42137681428669,0.8483333333333329,selected,5,7,0,2191,1472,18.02673586960421,12.346152247371592,1,5,False,5,0
+Parque Delicias–Castillo Palomar,parques,,5,sun,V5-profiles-first,15,5,5,9,sources_exhausted,5,62.4807386078989,37.42137681428669,0.8483333333333329,selected,5,7,0,2197,1472,18.02673586960421,12.346152247371592,1,5,False,5,0
+Parque Delicias–Castillo Palomar,parques,,5,sun,V5-warm,15,5,5,9,sources_exhausted,5,62.4807386078989,37.42137681428669,0.8483333333333329,selected,4,0,4,1639,1472,18.02673586960421,12.346152247371592,1,5,False,5,7
+Torrero–Paraíso,residencial,4,10,vegetation,V0,2,2,2,0,one_request,2,49.436884292648486,49.436884292648486,0,no_better_alternative,,1,0,541,354,0,0,,,,,
+Torrero–Paraíso,residencial,4,10,vegetation,V1,3,3,3,0,one_request,3,49.436884292648486,49.436884292648486,0,no_better_alternative,,1,0,670,527,0,0,,,,,
+Torrero–Paraíso,residencial,4,10,vegetation,V4,14,5,,9,,5,49.436884292648486,49.436884292648486,0,no_better_alternative,,6,0,2464,867,0,0,0,5,False,,
+Torrero–Paraíso,residencial,4,10,vegetation,V5,14,8,8,6,calls,8,49.436884292648486,44.132616608697305,0.5066666666666644,selected,6,8,0,2547,1368,5.304267683951181,5.304267683951181,0,8,False,8,0
+Torrero–Paraíso,residencial,4,10,vegetation,V5-profiles-first,14,8,8,6,calls,8,49.436884292648486,44.132616608697305,0.5066666666666644,selected,6,8,0,2424,1368,5.304267683951181,5.304267683951181,0,8,False,8,0
+Torrero–Paraíso,residencial,4,10,vegetation,V5-warm,20,8,8,12,sources_exhausted,8,49.436884292648486,44.132616608697305,0.5066666666666644,selected,7,2,6,1914,1368,5.304267683951181,5.304267683951181,0,8,False,8,8
+Las Fuentes–San José,residencial,,0,shade+vegetation,V0,2,2,2,0,one_request,1,65.6886045843671,65.6886045843671,0,over_extra_time,,1,0,636,464,0,0,,,,,
+Las Fuentes–San José,residencial,,0,shade+vegetation,V1,3,3,3,0,one_request,1,65.6886045843671,65.6886045843671,0,over_extra_time,,1,0,982,877,0,0,,,,,
+Las Fuentes–San José,residencial,,0,shade+vegetation,V4,6,3,,3,,1,65.6886045843671,65.6886045843671,0,over_extra_time,,2,0,1148,877,0,0,0,1,False,,
+Las Fuentes–San José,residencial,,0,shade+vegetation,V5,6,3,1,3,sources_exhausted,1,65.6886045843671,65.6886045843671,0,no_better_alternative,,2,0,503,232,0,0,0,1,False,1,0
+Las Fuentes–San José,residencial,,0,shade+vegetation,V5-profiles-first,6,3,1,3,sources_exhausted,1,65.6886045843671,65.6886045843671,0,no_better_alternative,,2,0,503,232,0,0,0,1,False,1,0
+Las Fuentes–San José,residencial,,0,shade+vegetation,V5-warm,6,3,1,3,sources_exhausted,1,65.6886045843671,65.6886045843671,0,no_better_alternative,,0,1,232,232,0,0,0,1,False,1,2
+Actur–Grancasa,residencial,,5,shade+wind+vegetation,V0,2,2,2,0,one_request,2,61.30665041098902,46.02786666595412,0.9966666666666659,selected,2,1,0,639,530,0,0,,,,,
+Actur–Grancasa,residencial,,5,shade+wind+vegetation,V1,3,3,3,0,one_request,3,61.30665041098902,46.02786666595412,0.9966666666666659,selected,2,1,0,877,761,0,0,,,,,
+Actur–Grancasa,residencial,,5,shade+wind+vegetation,V4,14,5,,9,,5,61.30665041098902,46.02786666595412,0.9966666666666659,selected,2,6,0,2235,1208,0,0,0,5,False,,
+Actur–Grancasa,residencial,,5,shade+wind+vegetation,V5,15,6,6,9,sources_exhausted,6,61.30665041098902,46.02786666595412,0.9966666666666659,selected,2,7,0,2352,1423,0,0,0,6,False,6,0
+Actur–Grancasa,residencial,,5,shade+wind+vegetation,V5-profiles-first,15,6,6,9,sources_exhausted,6,61.30665041098902,46.02786666595412,0.9966666666666659,selected,2,7,0,2334,1423,0,0,0,6,False,6,0
+Actur–Grancasa,residencial,,5,shade+wind+vegetation,V5-warm,15,6,6,9,sources_exhausted,6,61.30665041098902,46.02786666595412,0.9966666666666659,selected,2,0,4,1612,1423,0,0,0,6,False,6,7
+Delicias–Bombarda,residencial,,2,shade,V0,2,2,2,0,one_request,2,39.87973314503726,39.87973314503726,0,no_better_alternative,,1,0,697,524,0,0,,,,,
+Delicias–Bombarda,residencial,,2,shade,V1,3,3,3,0,one_request,3,39.87973314503726,39.87973314503726,0,no_better_alternative,,1,0,921,792,0,0,,,,,
+Delicias–Bombarda,residencial,,2,shade,V4,11,4,,6,,4,39.87973314503726,39.87973314503726,0,no_better_alternative,,5,0,1743,1061,0,0,1,4,False,,
+Delicias–Bombarda,residencial,,2,shade,V5,11,4,4,6,sources_exhausted,4,39.87973314503726,39.87973314503726,0,no_better_alternative,,5,0,1654,1061,0,0,1,4,False,4,0
+Delicias–Bombarda,residencial,,2,shade,V5-profiles-first,11,4,4,6,sources_exhausted,4,39.87973314503726,39.87973314503726,0,no_better_alternative,,5,0,1545,1061,0,0,1,4,False,4,0
+Delicias–Bombarda,residencial,,2,shade,V5-warm,11,4,4,6,sources_exhausted,4,39.87973314503726,39.87973314503726,0,no_better_alternative,,0,3,1186,1061,0,0,1,4,False,4,5
+Arrabal–Picarral,residencial,,5,sun,V0,2,2,2,0,one_request,2,41.3980602647877,12.709957211408463,0.7416666666666667,selected,2,1,0,598,485,0,0,,,,,
+Arrabal–Picarral,residencial,,5,sun,V1,3,3,3,0,one_request,3,41.3980602647877,12.709957211408463,0.7416666666666667,selected,2,1,0,829,708,0,0,,,,,
+Arrabal–Picarral,residencial,,5,sun,V4,14,5,,9,,5,41.3980602647877,12.709957211408463,0.7416666666666667,selected,2,6,0,2076,1139,0,0,0,5,False,,
+Arrabal–Picarral,residencial,,5,sun,V5,16,7,7,9,calls,7,41.3980602647877,12.709957211408463,0.7416666666666667,selected,2,8,0,2507,1763,0,0,0,7,False,7,0
+Arrabal–Picarral,residencial,,5,sun,V5-profiles-first,16,7,7,9,calls,7,41.3980602647877,12.709957211408463,0.7416666666666667,selected,2,8,0,2551,1763,0,0,0,7,False,7,0
+Arrabal–Picarral,residencial,,5,sun,V5-warm,16,7,7,9,sources_exhausted,7,41.3980602647877,12.709957211408463,0.7416666666666667,selected,2,0,5,1894,1763,0,0,0,7,False,7,8
+Valdespartera–Montecanal,residencial,,10,wind,V0,1,1,1,0,one_request,1,67.76488290200726,67.76488290200726,0,no_better_alternative,,1,0,109,6,0,0,,,,,
+Valdespartera–Montecanal,residencial,,10,wind,V1,1,1,1,0,one_request,1,67.76488290200726,67.76488290200726,0,no_better_alternative,,1,0,114,6,0,0,,,,,
+Valdespartera–Montecanal,residencial,,10,wind,V4,6,3,,3,,3,67.76488290200726,67.76488290200726,0,no_better_alternative,,6,0,838,15,0,0,0,3,False,,
+Valdespartera–Montecanal,residencial,,10,wind,V5,8,4,4,3,calls,4,67.76488290200726,67.76488290200726,0,no_better_alternative,,8,0,741,18,0,0,1,4,False,4,0
+Valdespartera–Montecanal,residencial,,10,wind,V5-profiles-first,8,4,4,3,calls,4,67.76488290200726,67.76488290200726,0,no_better_alternative,,8,0,742,18,0,0,1,4,False,4,0
+Valdespartera–Montecanal,residencial,,10,wind,V5-warm,9,4,4,4,sources_exhausted,4,67.76488290200726,67.76488290200726,0,no_better_alternative,,1,5,168,18,0,0,1,4,False,4,8
+Delicias–Carmen,largos,6,15,shade+wind+vegetation,V0,2,2,2,0,one_request,2,61.952680068230514,61.952680068230514,0,no_better_alternative,,1,0,810,572,0,-7.962484152895549,,,,,
+Delicias–Carmen,largos,6,15,shade+wind+vegetation,V1,3,3,3,0,one_request,3,61.952680068230514,53.990195915334965,1.098333333333335,selected,3,1,0,1537,1364,7.962484152895549,0,,,,,
+Delicias–Carmen,largos,6,15,shade+wind+vegetation,V4,14,6,,8,,6,61.952680068230514,53.990195915334965,1.098333333333335,selected,3,6,0,3929,2666,7.962484152895549,0,0,6,False,,
+Delicias–Carmen,largos,6,15,shade+wind+vegetation,V5,12,10,10,2,target,10,61.952680068230514,53.990195915334965,1.098333333333335,selected,3,8,0,4723,3638,7.962484152895549,0,0,10,False,10,0
+Delicias–Carmen,largos,6,15,shade+wind+vegetation,V5-profiles-first,14,9,9,5,calls,9,61.952680068230514,53.990195915334965,1.098333333333335,selected,3,8,0,4483,3398,7.962484152895549,0,0,9,False,9,0
+Delicias–Carmen,largos,6,15,shade+wind+vegetation,V5-warm,15,10,10,5,target,10,61.952680068230514,53.990195915334965,1.098333333333335,selected,3,1,7,4196,3638,7.962484152895549,0,0,10,False,10,8
+Actur–Torrero,largos,,5,shade+wind+vegetation,V0,2,2,2,0,one_request,2,53.503133862518595,53.503133862518595,0,no_better_alternative,,1,0,2230,1953,0,0,,,,,
+Actur–Torrero,largos,,5,shade+wind+vegetation,V1,3,3,3,0,one_request,3,53.503133862518595,53.503133862518595,0,no_better_alternative,,1,0,3037,2832,0,0,,,,,
+Actur–Torrero,largos,,5,shade+wind+vegetation,V4,14,5,,9,,5,53.503133862518595,53.503133862518595,0,no_better_alternative,,6,0,5705,4101,0,0,0,5,False,,
+Actur–Torrero,largos,,5,shade+wind+vegetation,V5,12,8,8,4,calls,8,53.503133862518595,53.503133862518595,0,no_better_alternative,,8,0,6858,5437,0,0,0,8,False,8,0
+Actur–Torrero,largos,,5,shade+wind+vegetation,V5-profiles-first,14,7,7,7,calls,7,53.503133862518595,53.503133862518595,0,no_better_alternative,,8,0,6331,4864,0,0,0,7,False,7,0
+Actur–Torrero,largos,,5,shade+wind+vegetation,V5-warm,18,8,8,10,sources_exhausted,8,53.503133862518595,53.503133862518595,0,no_better_alternative,,2,7,6311,5437,0,0,0,8,False,8,8
+Oliver–Plaza España,largos,,2,shade,V0,2,2,2,0,one_request,1,65.64791832523642,65.64791832523642,0,over_extra_time,,1,0,2143,1911,0,0,,,,,
+Oliver–Plaza España,largos,,2,shade,V1,3,3,3,0,one_request,2,65.64791832523642,65.64791832523642,0,over_extra_time,,1,0,2474,2275,0,0,,,,,
+Oliver–Plaza España,largos,,2,shade,V4,11,5,,6,,4,65.64791832523642,65.64791832523642,0,over_extra_time,,5,0,4102,2965,0,0,0,4,False,,
+Oliver–Plaza España,largos,,2,shade,V5,14,6,5,7,calls,5,65.64791832523642,65.64791832523642,0,no_better_alternative,,8,0,3590,2332,0,0,1,5,False,5,0
+Oliver–Plaza España,largos,,2,shade,V5-profiles-first,14,6,5,7,calls,5,65.64791832523642,65.64791832523642,0,no_better_alternative,,8,0,3388,2332,0,0,1,5,False,5,0
+Oliver–Plaza España,largos,,2,shade,V5-warm,14,6,5,7,sources_exhausted,5,65.64791832523642,65.64791832523642,0,no_better_alternative,,0,6,2480,2332,0,0,1,5,False,5,8
+Arrabal–Universidad,largos,,5,sun,V0,2,2,2,0,one_request,2,35.0228438295104,26.988661743011416,2.151666666666665,selected,1,1,0,1933,1712,0,-1.1141120266366684,,,,,
+Arrabal–Universidad,largos,,5,sun,V1,3,3,3,0,one_request,3,35.0228438295104,25.874549716374748,4.4533333333333305,selected,3,1,0,2801,2585,1.1141120266366684,0,,,,,
+Arrabal–Universidad,largos,,5,sun,V4,14,5,,9,,5,35.0228438295104,25.874549716374748,4.4533333333333305,selected,3,6,0,5180,3770,1.1141120266366684,0,0,5,False,,
+Arrabal–Universidad,largos,,5,sun,V5,16,7,7,9,calls,7,35.0228438295104,25.874549716374748,4.4533333333333305,selected,3,8,0,5779,4607,1.1141120266366684,0,0,7,False,7,0
+Arrabal–Universidad,largos,,5,sun,V5-profiles-first,16,7,7,9,calls,7,35.0228438295104,25.874549716374748,4.4533333333333305,selected,3,8,0,5788,4607,1.1141120266366684,0,0,7,False,7,0
+Arrabal–Universidad,largos,,5,sun,V5-warm,16,7,7,9,sources_exhausted,7,35.0228438295104,25.874549716374748,4.4533333333333305,selected,3,0,5,4898,4607,1.1141120266366684,0,0,7,False,7,8
+Las Fuentes–Delicias,largos,,10,wind,V0,2,2,2,0,one_request,2,73.03770496101704,73.03770496101704,0,no_better_alternative,,1,0,297,39,0,0,,,,,
+Las Fuentes–Delicias,largos,,10,wind,V1,3,3,3,0,one_request,3,73.03770496101704,73.03770496101704,0,no_better_alternative,,1,0,454,45,0,0,,,,,
+Las Fuentes–Delicias,largos,,10,wind,V4,14,5,,9,,5,73.03770496101704,73.03770496101704,0,no_better_alternative,,6,0,2405,54,0,0,0,5,False,,
+Las Fuentes–Delicias,largos,,10,wind,V5,12,8,8,4,calls,8,73.03770496101704,73.03770496101704,0,no_better_alternative,,8,0,1652,62,0,0,0,8,False,8,0
+Las Fuentes–Delicias,largos,,10,wind,V5-profiles-first,14,7,7,7,calls,7,73.03770496101704,73.03770496101704,0,no_better_alternative,,8,0,1962,58,0,0,0,7,False,7,0
+Las Fuentes–Delicias,largos,,10,wind,V5-warm,21,8,8,13,sources_exhausted,8,73.03770496101704,73.03770496101704,0,no_better_alternative,,3,7,1594,62,0,0,0,8,False,8,8
+Almozara–Parque Grande,largos,,15,vegetation,V0,2,2,2,0,one_request,2,31.17010790237279,31.17010790237279,0,no_better_alternative,,1,0,804,625,0,0,,,,,
+Almozara–Parque Grande,largos,,15,vegetation,V1,3,3,3,0,one_request,3,31.17010790237279,31.17010790237279,0,no_better_alternative,,1,0,1169,893,0,0,,,,,
+Almozara–Parque Grande,largos,,15,vegetation,V4,14,4,,10,,4,31.17010790237279,31.17010790237279,0,no_better_alternative,,6,0,2785,1161,0,0,0,4,False,,
+Almozara–Parque Grande,largos,,15,vegetation,V5,14,7,7,7,calls,7,31.17010790237279,31.17010790237279,0,no_better_alternative,,8,0,3579,1995,0,0,0,7,False,7,0
+Almozara–Parque Grande,largos,,15,vegetation,V5-profiles-first,14,7,7,7,calls,7,31.17010790237279,31.17010790237279,0,no_better_alternative,,8,0,3384,1995,0,0,0,7,False,7,0
+Almozara–Parque Grande,largos,,15,vegetation,V5-warm,20,7,7,13,sources_exhausted,7,31.17010790237279,31.17010790237279,0,no_better_alternative,,2,6,2959,1995,0,0,0,7,False,7,8

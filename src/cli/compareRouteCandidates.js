@@ -16,6 +16,7 @@ const {
 const { prepareRouteEvaluation } = require('../services/routing/routeCandidates');
 const { findRouteWaypoints } = require('../services/routing/routeWaypoints');
 const { calculateWeightedRouteComparison } = require('../services/routing/weightedRouteService');
+const { searchRouteCandidates: searchV4 } = require('../services/routing/legacyCandidateSearch');
 
 const TRIPS = [
   ['Puerta del Carmen a Plaza del Pilar', [41.6506, -0.8864], [41.6569, -0.8786]],
@@ -75,7 +76,12 @@ async function compare(input, variant, counts) {
     getAlternativeWalkingRoutes(points, { shareFactor, weightFactor, targetCount, optional: true });
 
   if (variant === 'V4' || variant === 'V4-warm') {
-    result = await calculateWeightedRouteComparison(input);
+    result = await calculateWeightedRouteComparison(input, {
+      candidateSearch: (request) =>
+        searchV4(request, {
+          config: { maxCalls: 6, target: 10, latencyMs: 6500, waypointLimit: 2 }
+        })
+    });
   } else {
     const evaluator = prepareRouteEvaluation(input, {
       includeShade: Boolean(weights.shade || weights.sun),

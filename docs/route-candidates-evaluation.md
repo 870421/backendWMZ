@@ -105,9 +105,9 @@ espacia los lotes y se detiene si observa 401, 403 o 429. Cada variante determin
 adicional y la penalización de la rápida y la elegida. Las direcciones son puntos públicos
 fijos. El fichero de salida no contiene la clave.
 
-## Configuración de producción
+## Configuración histórica de V4
 
-La configuración actual pide hasta seis llamadas (`ORS_SEARCH_MAX_CALLS=6`) para buscar diez
+La configuración anterior pedía hasta seis llamadas (`ORS_SEARCH_MAX_CALLS=6`) para buscar diez
 candidatos comparables (`ORS_SEARCH_TARGET=10`), con 6,5 s de plazo para la ampliación y dos puntos
 intermedios como máximo, solicitados en llamadas separadas. Cuatro consultas de hasta tres
 recorridos más dos puntos intermedios pueden entregar hasta 14 resultados brutos. Las rutas
@@ -126,3 +126,132 @@ La caché de Directions guarda resultados solo en memoria durante 120 s, separad
 persistente de cuota. Su clave distingue origen, destino, sentido, perfil y opciones sin
 incorporar cuentas ni etiquetas. La aplicación atribuye las rutas a ORS y los datos a OSM. HeiGIT
 publica los resultados bajo CC BY-SA 4.0. [Aclaración de HeiGIT](https://ask.openrouteservice.org/t/free-plan-in-an-app-with-a-paid-tier-license-cc-by-sa-4-0-personal-data-and-attribution-questions/8079/2).
+
+## Campaña V5 en 30 trayectos
+
+Se mantuvieron los diez trayectos anteriores y se añadieron veinte, hasta completar seis del
+centro histórico y urbano, seis por avenidas, seis relacionados con parques, seis residenciales
+y seis largos. La columna `originalIndex` identifica los diez casos previos. Se alternaron seis
+preferencias y combinaciones, con márgenes de 0, 2, 5, 10 y 15 minutos. Cada comparación usó el 15 de
+julio de 2026 a las 13:00 de Zaragoza y viento de 40 km/h desde 300°.
+
+La captura hizo **245 solicitudes reales, todas HTTP 200**, con 25 como máximo en 60 segundos.
+Se solicitaron los perfiles requeridos para V0 y V1, los perfiles adicionales autorizados por el
+margen y 101 rutas con un punto intermedio. El máximo del proveedor es tres alternativas
+solicitadas por llamada. En el perfil inicial se recibieron 84 recorridos en 30 peticiones.
+Los perfiles `0.6/1.4`, `0.7/1.6`, `0.5/1.8` y `0.4/2.0` se aceptaron con
+`target_count=3` y se probaron en 30, 26, 20 y 8 trayectos, respectivamente. Al aplicar primero
+los perfiles de parámetros, añadieron 10, 2, 3 y 3 geometrías distintas, de las que 6, 1, 3 y 3
+entraron en el margen. Los puntos intermedios aportaron 92 geometrías distintas y 91 dentro del
+margen en esa misma comparación preliminar. Esta última cuenta precede al filtro de retroceso.
+[Restricciones oficiales de Directions](https://giscience.github.io/openrouteservice/hosted-api-restrictions#directions-restrictions).
+
+La comparación reprodujo las respuestas reales y evaluó las rutas completas con PostGIS local y
+la función de ADR-040. Para mantener comparables las políticas sin más peticiones, se reutilizó
+un conjunto fijo de puntos intermedios por trayecto. Se repitió también la estrategia V4 anterior
+con su límite de seis llamadas y dos puntos intermedios. El barrido V5 combinó límites de
+1, 3, 6, 8 y 10 llamadas, objetivos de 5, 10, 15 y 20 candidatos, y plazos de 3, 5, 8 y 10 s.
+La latencia se reconstruyó con los tiempos registrados en Directions y los costes medidos de
+asociación y confort en PostGIS. Incluye la ejecución simultánea simulada de dos consultas.
+Las peticiones por política son llamadas reproducidas, independientes de las 245 de la captura.
+
+[Resultados de cada trayecto](route-candidates-v5-trips.csv) ·
+[Matriz de presupuestos](route-candidates-v5-matrix.csv) ·
+[Gráficos de calidad, llamadas, latencia y capacidad](route-candidates-v5.svg).
+
+### Resultados y configuración recomendada
+
+| Variante | Recibidos / únicos / en margen de media | Máximo único | Nota media ↓ | Llamadas reproducidas | Mediana / p95 estimados | Ruta rápida |
+|---|---|---:|---:|---:|---|---:|
+| V0 | 1,90 / 1,90 / 1,73 | 2 | 50,68 | 30 | 0,60 s / 2,14 s | 24/30 |
+| V1 | 2,80 / 2,80 / 2,50 | 3 | 48,46 | 30 | 0,83 s / 2,80 s | 20/30 |
+| V4 | 11,60 / 4,67 / 4,20 | 7 | 47,56 | 156 | 1,93 s / 5,18 s | 18/30 |
+| V5, frío | 12,00 / 6,13 / 5,63 | 10 | 47,04 | 194 | 1,92 s / 5,78 s | 16/30 |
+| V5, repetición | 13,73 / 6,27 / 5,77 | 11 | 47,03 | 18 | 1,41 s / 4,90 s | 16/30 |
+
+Con V5 frío, la rápida promedió 53,20 y la elegida bajó 3,65 puntos frente a V0, 1,42 frente a
+V1 y 0,52 frente a V4. Mejoraron once trayectos frente a V0, cinco frente a V1 y dos frente a V4. En los 25
+restantes frente a V1 se empató. En los cinco mejores casos frente a V1 ganó un candidato
+encontrado a partir del cuarto. El tiempo adicional medio fue de 0,44 min entre los 30 trayectos.
+
+| Trayecto | Posición del ganador | Mejora frente a V1 (puntos) |
+|---|---:|---:|
+| Mercado Central–La Seo | 6 | 10,27 |
+| Santo Domingo–Plaza San Felipe | 5 | 6,60 |
+| Vía Universitas–Plaza Roma | 4 | 8,05 |
+| Parque Delicias–Castillo Palomar | 5 | 12,35 |
+| Torrero–Paraíso | 6 | 5,30 |
+
+Con diez candidatos y ocho segundos, ampliar de una a tres llamadas elevó los únicos de
+2,80 a 3,93, mejoró dos recomendaciones y consumió 86 peticiones en 30 cálculos. Seis llamadas
+dieron 5,50 únicos, penalización 47,22 y 159 peticiones. Ocho bajaron a 47,04 y elevaron los únicos
+a 6,13. Diez dieron 6,20 únicos con la misma penalización y 14 llamadas adicionales. Subir el
+objetivo de 10 a 15 o 20 tampoco mejoró la calidad para el presupuesto de ocho llamadas.
+Probar primero más perfiles produjo 5,97 únicos con igual calidad y consumo que la política
+recomendada. Se priorizan los puntos intermedios después del primer cambio de parámetros.
+
+La configuración inicial recomendada es **8 llamadas, 10 candidatos, 8 s, hasta 6 puntos
+intermedios y paralelismo 2**. En la repetición permitió reutilizar 131 respuestas y redujo
+las llamadas de 194 a 18. Las 18 corresponden a exploración nueva por el tiempo liberado por
+la caché. Con ocho llamadas, los plazos de 3, 5 y 8 s dieron la misma penalización media en
+esta muestra. Sus medias de candidatos únicos fueron 5,47, 5,97 y 6,13, respectivamente.
+Ocho segundos deja más tiempo para evaluar alternativas con PostGIS frío o un proveedor más
+lento. Se conservan 5 s y 6 llamadas como ajustes de reducción si al validar la VM aparecen
+colas persistentes. Ampliar a diez segundos produjo los mismos resultados.
+
+La política recomendada se detuvo 16 veces por agotar las fuentes disponibles, 12 por llamadas
+y dos por objetivo. Con 6,47 llamadas por cálculo frío, el presupuesto de 30 llamadas de
+ampliación por minuto equivale a unos 4,6 cálculos fríos por minuto bajo demanda sostenida.
+Es una estimación basada en cuota. La concurrencia efectiva depende también de Directions y
+PostGIS. El reproductor alcanzó 358,5 MiB de RSS y usó 10,84 s de CPU Node durante los
+65,65 s que tomó medir y procesar las geometrías de los 30 trayectos.
+El proceso de evaluación cargó el registro y las 80 combinaciones. Estas cifras excluyen
+los recursos de PostGIS y no representan el consumo de una petición del servidor.
+
+### Cuota, latencia y recursos
+
+El coordinador de PostgreSQL mantiene la ventana móvil de 60 s, el periodo diario de ORS,
+el máximo de 35/1.800, una reserva de 5/100 para solicitudes básicas y dos llamadas simultáneas
+por clave. Usa las cabeceras disponibles y reduce la búsqueda ante cuotas bajas y saturación.
+El límite de cada cálculo incluye peticiones fallidas y reintentos. El control de carga en cada
+proceso reduce el presupuesto a tres llamadas a partir de cinco búsquedas en curso y a una a
+partir de diez, mientras conserva el margen global de PostgreSQL.
+
+La prueba con ORS simulado de 20 ms usó el adaptador y el controlador de cuota reales. Todos los
+usuarios recibieron al menos la ruta de referencia. Se verificaron por separado los límites
+minuto/periodo, el efecto de HTTP 429 y 403, el vencimiento de caché y la coordinación por clave
+entre dos instancias que usan PostgreSQL.
+
+| Usuarios simultáneos | Peticiones efectivas al proveedor simulado | Máximo simultáneo |
+|---:|---:|---:|
+| 1 | 8 | 2 |
+| 5 | 21 | 2 |
+| 10 | 26 | 2 |
+| 20 | 20 | 2 |
+
+Las geometrías generales se guardan por perfil, coordenadas y sentido, con 120 s de caducidad,
+48 entradas y un límite estimado de 4 MiB por proceso. El backend comparte solicitudes idénticas
+en curso. Las rutas por un punto intermedio se reutilizan cuando coincide el punto; su búsqueda
+se vuelve a orientar a las preferencias actuales. Las exposiciones solares reutilizan mediciones
+por tramo y fecha/hora. La apertura se reutiliza por punto y el viento se recalcula con el
+sentido y la meteorología. La cobertura, la vegetación y la apertura tienen caducidad. Una
+reimportación urbana seguida de reinicio permite invalidar esas cachés inmediatamente.
+
+### Reproducción
+
+Usa una base local de desarrollo migrada con los datos urbanos de Zaragoza, vegetación y apertura
+calculadas. La captura utiliza la clave de desarrollo, un fichero temporal en `/tmp` y respeta
+25 peticiones por minuto con un techo de 300. Reanuda por trayecto si se usa la misma ruta de
+salida. La reproducción y las pruebas de carga no llaman a Directions.
+
+```bash
+node src/cli/captureCandidateCampaign.js --real /tmp/weathermapz-v5-campaign.json
+node src/cli/replayCandidateCampaign.js /tmp/weathermapz-v5-campaign.json /tmp/weathermapz-v5-final.json
+python3 src/cli/plotCandidateCampaign.py /tmp/weathermapz-v5-final.json docs
+ORS_SEARCH_LOAD_REPORT=1 npx jest --runInBand src/tests/unit/candidateMaximization.test.js
+```
+
+La captura contiene rutas públicas y tiempos. Una captura nueva puede dar resultados distintos
+si cambian el grafo, el proveedor o la base urbana. La prueba conservó las mismas condiciones
+solares y meteorológicas. El percentil 95 local no caracteriza el comportamiento de una VM
+de producción de 1 GiB y la carga sintética no mide sus consultas espaciales concurrentes.
