@@ -5,10 +5,9 @@ function defaultLevel() {
   return process.env.NODE_ENV === 'test' ? 'silent' : 'info';
 }
 
-// Secrets that must never reach a log line, even inside an error message (ADR-033). They are read
-// on every line so a key set after start-up (tests) is also hidden.
+// Secrets that must never reach a log line, even inside an error message. They are read on every
+// line so a key set after start-up (tests) is also hidden.
 const SECRET_VARIABLES = [
-  'LLM_API_KEY',
   'ORS_API_KEY',
   'OPENROUTESERVICE_API_KEY',
   'JWT_SECRET',
