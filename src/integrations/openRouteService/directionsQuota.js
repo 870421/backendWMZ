@@ -51,20 +51,19 @@ function createDirectionsQuota(config, update, clock = Date.now) {
       if (state.providerEnd <= now) Object.assign(state, { providerEnd: null, remaining: null });
       const minuteReserve = optional ? Math.min(config.reserveMinute, config.perMinute) : 0;
       const dayReserve = optional ? Math.min(config.reserveDay, config.perDay) : 0;
-      if (
-        state.minute.length >= config.perMinute - minuteReserve ||
-        (state.day ?? 0) >= config.perDay - dayReserve ||
-        (state.remaining != null && state.remaining <= dayReserve) ||
-        state.blockedUntil > now
-      )
-        return { denied: true };
+      const available = Math.min(
+        config.perMinute - minuteReserve - state.minute.length,
+        config.perDay - dayReserve - (state.day ?? 0),
+        (state.remaining ?? Infinity) - dayReserve
+      );
+      if (available <= 0 || state.blockedUntil > now) return { denied: true };
       if (state.active.length >= config.concurrency) return { busy: true };
 
       state.active.push({ id, until: now + LEASE_MS });
       state.minute.push(now);
       Object.assign(state, { dayEnd: state.dayEnd ?? now + DAY_MS, day: (state.day ?? 0) + 1 });
       if (state.remaining != null) Object.assign(state, { remaining: state.remaining - 1 });
-      return { id };
+      return { id, remaining: available - 1 };
     });
   }
 

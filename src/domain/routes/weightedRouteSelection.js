@@ -93,13 +93,14 @@ function byCost(weights) {
 function selectWeightedRoute(
   routes,
   weights,
-  { maxDurationFactor = MAX_DURATION_FACTOR, maxExtraSeconds = null } = {}
+  { maxDurationFactor = MAX_DURATION_FACTOR, maxExtraSeconds = null, referenceRoute } = {}
 ) {
   if (!Array.isArray(routes) || routes.length === 0) {
     throw new TypeError('routes must be a non-empty array');
   }
 
-  const fastest = [...routes].sort((left, right) => left.duration - right.duration)[0];
+  const fastest =
+    referenceRoute ?? [...routes].sort((left, right) => left.duration - right.duration)[0];
   if (!hasRequiredExposure(fastest, weights)) {
     return { status: 'insufficient_exposure_data', fastest, selected: null };
   }

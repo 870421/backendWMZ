@@ -1,6 +1,6 @@
 const { createCandidateSet, hasBacktracking } = require('../../domain/routes/candidateGeometry');
 const { selectWeightedRoute } = require('../../domain/routes/weightedRouteSelection');
-const { searchRouteCandidates } = require('../../services/routing/searchRouteCandidates');
+const { searchRouteCandidates } = require('../../services/routing/legacyCandidateSearch');
 
 const geometry = (detour) => ({
   type: 'LineString',

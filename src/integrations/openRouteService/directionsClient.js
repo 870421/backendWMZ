@@ -109,13 +109,15 @@ function normalizeRoutes(data) {
   return routes.length ? routes : null;
 }
 
-async function acquireSlot(hash, optional) {
-  const until = Date.now() + 1000;
+async function acquireSlot(hash, { optional, waitForSlot, deadline }) {
+  const until = Math.min(deadline, Date.now() + 1000);
   for (;;) {
     // eslint-disable-next-line no-await-in-loop
     const lease = await directionsQuota.acquire(hash, optional);
-    if (lease.id) return lease.id;
-    if (lease.denied || optional || Date.now() >= until) throw quotaError();
+    if (lease.id) return lease;
+    if (lease.denied || !waitForSlot || Date.now() >= until) {
+      throw Object.assign(quotaError(), { reason: lease.denied ? 'quota' : 'busy' });
+    }
     // eslint-disable-next-line no-await-in-loop
     await new Promise((resolve) => {
       setTimeout(resolve, 50);
@@ -124,10 +126,30 @@ async function acquireSlot(hash, optional) {
 }
 
 async function fetchRoutes(url, hash, body, options) {
-  const { optional = false, budget, deadline = Infinity } = options;
-  if (budget && budget.calls >= budget.maxCalls) throw quotaError();
+  const { optional = false, waitForSlot = !optional, budget, deadline = Infinity } = options;
   if (Date.now() >= deadline) throw providerError(504, 'Route calculation timed out.');
-  const lease = await acquireSlot(hash, optional);
+  if (budget && budget.calls + (budget.pending || 0) >= budget.maxCalls) {
+    throw Object.assign(quotaError(), { reason: 'budget' });
+  }
+  if (budget) Object.assign(budget, { pending: (budget.pending || 0) + 1 });
+  let lease;
+  try {
+    lease = await acquireSlot(hash, { optional, waitForSlot, deadline });
+    if (Date.now() >= deadline) {
+      await directionsQuota.release(hash, lease.id).catch(() => {});
+      throw providerError(504, 'Route calculation timed out.');
+    }
+    if (budget) {
+      Object.assign(budget, { calls: budget.calls + 1 });
+      if (optional && lease.remaining !== undefined) {
+        Object.assign(budget, {
+          remaining: Math.min(budget.remaining ?? Infinity, lease.remaining)
+        });
+      }
+    }
+  } finally {
+    if (budget) Object.assign(budget, { pending: budget.pending - 1 });
+  }
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(),
@@ -135,7 +157,6 @@ async function fetchRoutes(url, hash, body, options) {
   );
   let observed;
   try {
-    if (budget) budget.calls += 1;
     const response = await fetch(url, {
       method: 'POST',
       headers: {
@@ -173,8 +194,23 @@ async function fetchRoutes(url, hash, body, options) {
   } finally {
     clearTimeout(timer);
     // A failed release expires on its own. Preserve the provider result on a database failure.
-    await directionsQuota.release(hash, lease, observed).catch(() => {});
+    await directionsQuota.release(hash, lease.id, observed).catch(() => {});
   }
+}
+
+function providerScope() {
+  const baseUrl = env.openRouteServiceDirectionsBaseUrl.replace(/\/$/, '');
+  const url = `${baseUrl}/foot-walking/geojson`;
+  const hash = keyHash(env.openRouteServiceApiKey);
+  return { hash, url, scope: `${hash}:${url}` };
+}
+
+function cachedWalkingAlternatives({ origin, destination }) {
+  if (!env.openRouteServiceApiKey) return [];
+  const { scope } = providerScope();
+  return cache.list(
+    `${scope}:${JSON.stringify([normalizePoint(origin), normalizePoint(destination)])}`
+  );
 }
 
 async function requestWalkingRoutes(
@@ -190,9 +226,7 @@ async function requestWalkingRoutes(
     ...(waypoint ? [normalizePoint(waypoint)] : []),
     normalizePoint(destination)
   ];
-  const baseUrl = env.openRouteServiceDirectionsBaseUrl.replace(/\/$/, '');
-  const url = `${baseUrl}/foot-walking/geojson`;
-  const hash = keyHash(env.openRouteServiceApiKey);
+  const { url, hash, scope } = providerScope();
   const body = JSON.stringify({
     coordinates,
     preference: 'fastest',
@@ -202,13 +236,21 @@ async function requestWalkingRoutes(
     ...(waypoint ? { radiuses: [-1, 25, -1] } : {})
   });
   const fetchOnce = () => fetchRoutes(url, hash, body, options);
-  return cache.get(`${hash}:${url}:${body}`, async () => {
+  const group = alternativeRoutes ? `${scope}:${JSON.stringify(coordinates)}` : undefined;
+  const fetchWithRetry = async () => {
     try {
       return await fetchOnce();
     } catch (error) {
-      if (!options.retry || !error.retryable || options.deadline - Date.now() < 600) throw error;
+      const { retry, budget, deadline = Infinity } = options;
+      const retryFits = !budget || budget.calls + (budget.pending || 0) < budget.maxCalls;
+      if (!retry || !error.retryable || !retryFits || deadline - Date.now() < 600) throw error;
       return fetchOnce();
     }
+  };
+  return cache.get(`${scope}:${body}`, fetchWithRetry, {
+    group,
+    profile: alternativeRoutes,
+    onReuse: options.onReuse
   });
 }
 
@@ -239,4 +281,9 @@ function getWalkingRouteVia(points, waypoint, options) {
   return requestWalkingRoutes({ ...points, waypoint }, options);
 }
 
-module.exports = { getAlternativeWalkingRoutes, getFastestWalkingRoute, getWalkingRouteVia };
+module.exports = {
+  cachedWalkingAlternatives,
+  getAlternativeWalkingRoutes,
+  getFastestWalkingRoute,
+  getWalkingRouteVia
+};

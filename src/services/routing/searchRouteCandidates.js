@@ -1,183 +1,279 @@
 const { candidateSearchConfig } = require('../../config/candidateSearchConfig');
 const { createCandidateSet, hasBacktracking } = require('../../domain/routes/candidateGeometry');
+const { unavailableRouteExposure } = require('../../domain/routes/routeExposure');
+const { unavailableRouteVegetation } = require('../../domain/routes/routeVegetation');
 const {
-  exposurePenalty,
   hasRequiredExposure,
-  MIN_IMPROVEMENT_PERCENTAGE_POINTS
+  selectWeightedRoute
 } = require('../../domain/routes/weightedRouteSelection');
+const { unavailableRouteWindExposure } = require('../../domain/wind/routeWindExposure');
 const {
+  cachedWalkingAlternatives,
   getAlternativeWalkingRoutes,
   getFastestWalkingRoute,
   getWalkingRouteVia
 } = require('../../integrations/openRouteService/directionsClient');
+const { beforeDeadline } = require('../../utils/deadline');
+const { EXTRA_PROFILES, INITIAL_SHARE } = require('./candidateProfiles');
 const { findRouteWaypoints } = require('./routeWaypoints');
 
-function quality(routes, weights, maxExtraSeconds) {
-  const reference = routes.reduce((best, route) => (route.duration < best.duration ? route : best));
-  const eligible = routes.filter(
-    (route) =>
-      route.duration <= reference.duration + maxExtraSeconds && hasRequiredExposure(route, weights)
-  );
-  const best = Math.min(...eligible.map((route) => exposurePenalty(route, weights)));
-  return { reference, eligible: eligible.length, best };
+const RECOVERABLE = [429, 502, 504];
+let activeSearches = 0;
+
+function requestCapacity(active) {
+  if (active >= 10) return 1;
+  if (active >= 5) return 3;
+  if (active >= 3) return 6;
+  return Infinity;
 }
 
-async function searchRouteCandidates(
-  { evaluator, evaluate, weights, wind, weightFactor, maxExtraSeconds },
+function unavailableReference(route) {
+  return {
+    ...route,
+    exposure: unavailableRouteExposure('route_deadline'),
+    vegetation: unavailableRouteVegetation('route_deadline'),
+    windExposure: unavailableRouteWindExposure('route_deadline')
+  };
+}
+
+async function runSearch(
+  { evaluator, evaluate, weights, wind, weightFactor, maxExtraSeconds, deadline: requestDeadline },
   {
     alternatives = getAlternativeWalkingRoutes,
     fastest = getFastestWalkingRoute,
     via = getWalkingRouteVia,
     findWaypoints = findRouteWaypoints,
+    readCache = cachedWalkingAlternatives,
     config = candidateSearchConfig,
-    clock = Date.now
-  } = {}
+    clock = Date.now,
+    runWithin = beforeDeadline,
+    active = () => activeSearches,
+    prioritizeWaypoints = true
+  }
 ) {
   const start = clock();
-  const deadline = start + config.latencyMs;
-  const remainingMs = () => Math.max(0, deadline - clock());
-  const budget = { calls: 0, maxCalls: config.maxCalls };
+  const deadline = Math.min(requestDeadline ?? Infinity, start + config.latencyMs);
+  const remainingMs = () => deadline - clock();
+  const budget = { calls: 0, maxCalls: Math.min(config.maxCalls, requestCapacity(active())) };
   const seen = createCandidateSet();
   const routes = [];
-  let received = 0;
-  let responses = 0;
+  const position = new Map();
+  const counts = { received: 0, unique: 0, withinTime: 0, duplicates: 0, backtracking: 0 };
+  let reference;
+  let stopReason;
+  let cacheHits = 0;
   let limitedByQuota = false;
-  let stalled = 0;
-  const canRequest = () =>
-    !limitedByQuota && remainingMs() >= 500 && budget.calls < budget.maxCalls;
+  let providerBusy = false;
+  let stagnantWaves = 0;
+  const pointPair = evaluator.points;
+  const profileKey = (share, weight) => `${share}:${weight}`;
+  const profilesUsed = new Set([profileKey(INITIAL_SHARE, weightFactor)]);
+  const options = {
+    budget,
+    deadline,
+    onReuse: () => {
+      cacheHits += 1;
+    }
+  };
+  const optional = { ...options, optional: true };
 
-  async function addCandidates(fetchCandidates, fromWaypoint = false, expanded = false) {
-    const candidates = await fetchCandidates();
-    received += candidates.length;
-    responses += 1;
-    const unique = [...candidates]
+  function gather(candidates, waypoint = false) {
+    counts.received += candidates.length;
+    return [...candidates]
       .sort((a, b) => a.duration - b.duration)
-      .filter((route) => !fromWaypoint || !hasBacktracking(route.geometry))
-      .filter(seen.add);
-    if (unique.length) routes.push(...(await evaluate(unique, expanded ? remainingMs : undefined)));
-    return unique.length;
+      .filter((route) => {
+        if (waypoint && hasBacktracking(route.geometry)) {
+          counts.backtracking += 1;
+          return false;
+        }
+        if (!seen.add(route)) {
+          counts.duplicates += 1;
+          return false;
+        }
+        counts.unique += 1;
+        position.set(route.geometry, counts.unique);
+        if (route.duration > reference.duration + maxExtraSeconds) return false;
+        counts.withinTime += 1;
+        return true;
+      });
   }
 
+  async function measure(candidates) {
+    if (!candidates.length) return;
+    try {
+      const evaluated = await runWithin(() => evaluate(candidates, remainingMs), remainingMs);
+      routes.push(...evaluated);
+    } catch (error) {
+      if (error.status !== 504) throw error;
+      stopReason = 'deadline';
+    }
+  }
+
+  let first;
   try {
-    await addCandidates(() =>
-      alternatives(evaluator.points, {
-        weightFactor,
-        shareFactor: 0.8,
-        targetCount: 3,
-        optional: true,
-        budget,
-        deadline: Math.min(deadline, start + 2500)
-      })
+    first = await runWithin(
+      () =>
+        alternatives(pointPair, {
+          ...optional,
+          weightFactor,
+          shareFactor: INITIAL_SHARE,
+          targetCount: 3,
+          waitForSlot: true,
+          deadline: Math.min(deadline, start + 3000)
+        }),
+      remainingMs
     );
   } catch (error) {
-    if (![429, 502, 504].includes(error.status) || (error.status === 504 && responses > 0))
-      throw error;
-    if (budget.calls >= budget.maxCalls) throw error;
-    limitedByQuota = error.status === 429;
+    if (!RECOVERABLE.includes(error.status) || budget.calls >= budget.maxCalls) throw error;
+    limitedByQuota = error.status === 429 && error.reason !== 'busy';
+    providerBusy = error.reason === 'busy';
   }
-  if (!routes.length) {
-    await addCandidates(async () => [await fastest(evaluator.points, { budget })]);
+  if (!first?.length) {
+    first = [await runWithin(() => fastest(pointPair, options), remainingMs)];
+  }
+  reference = first.reduce((best, route) => (route.duration < best.duration ? route : best));
+  const initial = gather(first);
+  await measure([reference]);
+  // Keep the ORS reference even when its spatial queries exceed the overall deadline.
+  const evaluatedReference = routes[0];
+  if (!evaluatedReference) routes.push(unavailableReference(reference));
+  if (!stopReason) await measure(initial.filter((route) => route !== reference));
+
+  function canExpand() {
+    budget.maxCalls = Math.max(budget.calls, Math.min(budget.maxCalls, requestCapacity(active())));
+    if (!stopReason && remainingMs() < 500) stopReason = 'deadline';
+    if (!stopReason && counts.withinTime >= config.target) stopReason = 'target';
+    if (!stopReason && !hasRequiredExposure(routes[0], weights))
+      stopReason = 'missing_reference_data';
+    if (!stopReason && (limitedByQuota || budget.remaining === 0)) stopReason = 'quota';
+    if (!stopReason && providerBusy) stopReason = 'provider_busy';
+    if (!stopReason && budget.calls >= budget.maxCalls) stopReason = 'calls';
+    return !stopReason;
   }
 
-  function needsCandidates({ reference, eligible, best }) {
-    return (
-      canRequest() &&
-      eligible < config.target &&
-      hasRequiredExposure(reference, weights) &&
-      exposurePenalty(reference, weights) >= MIN_IMPROVEMENT_PERCENTAGE_POINTS &&
-      best > 0.5
-    );
-  }
-
-  const canExpand = () => stalled < 2 && needsCandidates(quality(routes, weights, maxExtraSeconds));
-
-  async function tryExtra(fetchCandidates, fromWaypoint) {
-    try {
-      const before = quality(routes, weights, maxExtraSeconds);
-      const unique = await addCandidates(fetchCandidates, fromWaypoint, true);
-      const after = quality(routes, weights, maxExtraSeconds);
-      stalled =
-        unique && (after.eligible > before.eligible || after.best < before.best - 0.5)
-          ? 0
-          : stalled + 1;
-    } catch (error) {
-      if (![429, 502, 504].includes(error.status)) throw error;
-      limitedByQuota ||= error.status === 429;
-      stalled += 1;
-    }
-  }
-
-  const options = { optional: true, budget, deadline };
-  if (canExpand()) {
-    await tryExtra(() =>
-      alternatives(evaluator.points, {
-        ...options,
-        shareFactor: 0.6,
-        weightFactor: 1.4
-      })
-    );
-  }
-  if (maxExtraSeconds >= 120 && canExpand()) {
-    await tryExtra(() =>
-      alternatives(evaluator.points, {
-        ...options,
-        shareFactor: 0.7,
-        weightFactor: 1.6
-      })
-    );
-  }
-
-  const beforeWideSearch = quality(routes, weights, maxExtraSeconds);
-  if (
-    maxExtraSeconds >= 300 &&
-    needsCandidates(beforeWideSearch) &&
-    (stalled < 2 || beforeWideSearch.eligible <= 3)
-  ) {
-    await tryExtra(() =>
-      alternatives(evaluator.points, {
-        ...options,
-        shareFactor: 0.5,
-        weightFactor: 1.8
-      })
-    );
-  }
-
-  // A plateau in ORS's alternatives may be the reason to try a different generation method.
-  const current = quality(routes, weights, maxExtraSeconds);
-  if (config.waypointLimit && maxExtraSeconds >= 120 && needsCandidates(current)) {
-    const waypoints = await findWaypoints({
-      reference: current.reference,
-      candidates: routes,
-      evaluator,
-      weights,
-      wind,
-      extraSeconds: maxExtraSeconds,
-      limit: config.waypointLimit,
-      remainingMs
-    }).catch((error) => {
-      if (error.status === 504) return [];
-      throw error;
+  // General geometries are independent of the current comfort preferences and date.
+  if (!stopReason && evaluatedReference && hasRequiredExposure(evaluatedReference, weights)) {
+    const saved = readCache(pointPair).filter(({ profile }) => {
+      const key = profileKey(profile.share_factor, profile.weight_factor);
+      if (profilesUsed.has(key)) return false;
+      profilesUsed.add(key);
+      cacheHits += 1;
+      return true;
     });
-    stalled = 0;
-    for (const waypoint of waypoints) {
-      if (!canExpand()) break;
-      // The next waypoint is only attempted after checking the result of the previous one.
-      // eslint-disable-next-line no-await-in-loop
-      await tryExtra(() => via(evaluator.points, waypoint, { ...options, retry: true }), true);
+    await measure(gather(saved.flatMap(({ routes: cached }) => cached)));
+  }
+
+  async function explore(queue, waypoint = false) {
+    while (queue.length && canExpand()) {
+      const width = Math.min(
+        config.parallel ?? 1,
+        active() >= 3 ? 1 : Infinity,
+        budget.maxCalls - budget.calls,
+        budget.remaining ?? Infinity
+      );
+      const wave = queue.splice(0, width);
+      const pending = new Map(
+        wave.map((request, index) => [
+          index,
+          runWithin(request, remainingMs).then(
+            (candidates) => ({ index, candidates }),
+            (error) => ({ index, error })
+          )
+        ])
+      );
+      const before = counts.withinTime;
+      while (pending.size) {
+        // A faster provider response can be scored while another is still in flight.
+        // eslint-disable-next-line no-await-in-loop
+        const { index, candidates, error } = await Promise.race(pending.values());
+        pending.delete(index);
+        if (error) {
+          if (!RECOVERABLE.includes(error.status)) throw error;
+          if (error.status === 429 && error.reason !== 'budget') {
+            limitedByQuota ||= error.reason !== 'busy';
+            providerBusy ||= error.reason === 'busy';
+          }
+          if (remainingMs() <= 0) stopReason = 'deadline';
+        } else if (stopReason !== 'deadline') {
+          // eslint-disable-next-line no-await-in-loop
+          await measure(gather(candidates, waypoint));
+        }
+      }
+      stagnantWaves = counts.withinTime === before ? stagnantWaves + 1 : 0;
+      if (stagnantWaves >= 2) break;
     }
   }
 
+  const profiles = EXTRA_PROFILES.filter(
+    (profile) =>
+      profile.minSeconds <= maxExtraSeconds &&
+      !profilesUsed.has(profileKey(profile.shareFactor, profile.weightFactor))
+  );
+  const fetchProfile =
+    ({ shareFactor, weightFactor: weight }) =>
+    () =>
+      alternatives(pointPair, { ...optional, targetCount: 3, shareFactor, weightFactor: weight });
+  // Change the shared-length profile once, then use the corridor to find different streets.
+  await explore(profiles.splice(0, prioritizeWaypoints ? 1 : 2).map(fetchProfile));
+  if (config.waypointLimit && maxExtraSeconds >= 120 && canExpand()) {
+    let waypoints = [];
+    try {
+      waypoints = await runWithin(
+        () =>
+          findWaypoints({
+            reference,
+            candidates: routes,
+            evaluator,
+            weights,
+            wind,
+            extraSeconds: maxExtraSeconds,
+            limit: config.waypointLimit,
+            remainingMs
+          }),
+        remainingMs
+      );
+    } catch (error) {
+      if (error.status !== 504) throw error;
+      if (remainingMs() <= 0) stopReason = 'deadline';
+    }
+    stagnantWaves = 0;
+    await explore(
+      waypoints.map((waypoint) => () => via(pointPair, waypoint, optional)),
+      true
+    );
+  }
+  stagnantWaves = 0;
+  await explore(profiles.map(fetchProfile));
+  canExpand();
+
+  const winner = selectWeightedRoute(routes, weights, {
+    maxExtraSeconds,
+    referenceRoute: routes[0]
+  });
   return {
     routes,
     ...evaluator.result(),
+    referenceRoute: routes[0],
     search: {
+      ...counts,
       calls: budget.calls,
-      received,
-      unique: routes.length,
-      eligible: quality(routes, weights, maxExtraSeconds).eligible,
-      limitedByQuota
+      cacheHits,
+      evaluated: routes.length - Number(!evaluatedReference),
+      eligible: routes.filter((route) => hasRequiredExposure(route, weights)).length,
+      winnerPosition: winner.selected ? position.get(winner.selected.geometry) : null,
+      limitedByQuota,
+      stopReason: stopReason || 'sources_exhausted'
     }
   };
+}
+
+async function searchRouteCandidates(input, dependencies = {}) {
+  activeSearches += 1;
+  try {
+    return await runSearch(input, dependencies);
+  } finally {
+    activeSearches -= 1;
+  }
 }
 
 module.exports = { searchRouteCandidates };

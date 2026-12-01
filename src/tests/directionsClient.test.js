@@ -1,7 +1,8 @@
 const { env } = require('../config/env');
 const {
   getAlternativeWalkingRoutes,
-  getFastestWalkingRoute
+  getFastestWalkingRoute,
+  getWalkingRouteVia
 } = require('../integrations/openRouteService/directionsClient');
 
 describe('OpenRouteService directions adapter', () => {
@@ -191,6 +192,24 @@ describe('OpenRouteService directions adapter', () => {
       })
     ).rejects.toMatchObject({ status: 400, message: 'Route coordinates are invalid.' });
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('reserves the request budget synchronously across parallel calls and counts failed requests', async () => {
+    env.openRouteServiceApiKey = 'test-parallel-budget';
+    const budget = { calls: 0, maxCalls: 1 };
+    global.fetch.mockResolvedValue({ ok: false, status: 500 });
+    const attempted = getWalkingRouteVia(
+      { origin, destination },
+      { lat: 41.652, lng: -0.886 },
+      { budget, retry: true }
+    );
+    const overlapping = getAlternativeWalkingRoutes({ origin, destination }, { budget });
+    await Promise.all([
+      expect(attempted).rejects.toMatchObject({ status: 502 }),
+      expect(overlapping).rejects.toMatchObject({ status: 429, reason: 'budget' })
+    ]);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(budget).toMatchObject({ calls: 1, pending: 0 });
   });
 
   it('returns a controlled error when routing is not configured', async () => {

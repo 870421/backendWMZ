@@ -12,16 +12,20 @@ function createDirectionsCache({ cacheSeconds, cacheEntries }, clock = Date.now)
     entries.delete(key);
   }
 
-  function get(key, fetchRoutes) {
+  function get(key, fetchRoutes, { group, profile, onReuse } = {}) {
     if (!cacheSeconds) return fetchRoutes();
     const entry = entries.get(key);
     if (entry?.expires > clock()) {
       entries.delete(key);
       entries.set(key, entry);
+      onReuse?.();
       return Promise.resolve(entry.routes);
     }
     if (entry) remove(key);
-    if (pending.has(key)) return pending.get(key);
+    if (pending.has(key)) {
+      onReuse?.();
+      return pending.get(key);
+    }
     if (pending.size >= MAX_PENDING) return fetchRoutes();
 
     const request = fetchRoutes()
@@ -31,7 +35,13 @@ function createDirectionsCache({ cacheSeconds, cacheEntries }, clock = Date.now)
           while (bytes + size > MAX_BYTES || entries.size >= cacheEntries) {
             remove(entries.keys().next().value);
           }
-          entries.set(key, { routes, size, expires: clock() + cacheSeconds * 1000 });
+          entries.set(key, {
+            routes,
+            size,
+            group,
+            profile,
+            expires: clock() + cacheSeconds * 1000
+          });
           bytes += size;
         }
         return routes;
@@ -41,7 +51,16 @@ function createDirectionsCache({ cacheSeconds, cacheEntries }, clock = Date.now)
     return request;
   }
 
-  return { get };
+  function list(group) {
+    const saved = [];
+    entries.forEach((entry, key) => {
+      if (entry.expires <= clock()) remove(key);
+      else if (entry.group === group) saved.push({ profile: entry.profile, routes: entry.routes });
+    });
+    return saved;
+  }
+
+  return { get, list };
 }
 
 module.exports = { createDirectionsCache };

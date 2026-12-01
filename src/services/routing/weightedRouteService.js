@@ -27,6 +27,8 @@ const {
 } = require('../../integrations/openRouteService/directionsClient');
 const defaultOpenness = require('../../repositories/opennessRepository');
 const { getZaragozaWeather } = require('../weather/weatherService');
+const { candidateSearchConfig } = require('../../config/candidateSearchConfig');
+const { beforeDeadline } = require('../../utils/deadline');
 
 // How far the street segment of each piece of a route is searched for its openness (ADR-028).
 const OPENNESS_SEARCH_M = 10;
@@ -166,8 +168,27 @@ async function calculateWeightedRouteComparison(
     ...limit.strategy,
     minimumImprovementPercentagePoints: MIN_IMPROVEMENT_PERCENTAGE_POINTS
   };
-  const wind = await resolveWind(requestedWind, weights, weather);
-  if (evidence) Object.assign(evidence, { wind, windPieces: new Map() });
+  const useSearch = !alternativesProvider && limit.selection.maxExtraSeconds !== undefined;
+  const timed =
+    useSearch && hasEnvironmentalWeight(weights) && candidateSearch === searchRouteCandidates;
+  const deadline = timed ? Date.now() + candidateSearchConfig.latencyMs : undefined;
+  const weatherDeadline = Math.min(deadline ?? Infinity, Date.now() + 1500);
+  const wind = await (timed
+    ? beforeDeadline(
+        () => resolveWind(requestedWind, weights, weather),
+        () => weatherDeadline - Date.now()
+      ).catch((error) => {
+        if (error.status === 504) return null;
+        throw error;
+      })
+    : resolveWind(requestedWind, weights, weather));
+  if (evidence) {
+    Object.assign(evidence, {
+      wind,
+      windPieces: new Map(),
+      ...(deadline === undefined ? {} : { deadline })
+    });
+  }
 
   if (!hasEnvironmentalWeight(weights)) {
     const fastest = await fastestRouteCalculator(input);
@@ -195,7 +216,7 @@ async function calculateWeightedRouteComparison(
     ...dependencies
   };
   let evaluation;
-  if (!alternativesProvider && limit.selection.maxExtraSeconds !== undefined) {
+  if (useSearch) {
     const evaluator = prepareRouteEvaluation(input, evaluationOptions);
     const openness = new Map();
     evaluation = await candidateSearch({
@@ -204,6 +225,7 @@ async function calculateWeightedRouteComparison(
       wind,
       weightFactor,
       maxExtraSeconds: limit.selection.maxExtraSeconds,
+      ...(deadline === undefined ? {} : { deadline }),
       evaluate: async (candidates, remainingMs) =>
         withWindExposures(
           await evaluator.evaluate(candidates, remainingMs),
@@ -227,8 +249,8 @@ async function calculateWeightedRouteComparison(
       evidence
     );
   }
-  const { routes, exposureStatus, reference, search } = evaluation;
-  const selection = selectWeightedRoute(routes, weights, limit.selection);
+  const { routes, exposureStatus, reference, search, referenceRoute } = evaluation;
+  const selection = selectWeightedRoute(routes, weights, { ...limit.selection, referenceRoute });
   const status = exposureStatus || selection.status;
   const isSelected = status === 'selected';
 
@@ -244,7 +266,7 @@ async function calculateWeightedRouteComparison(
     windChangePoints: isSelected ? selection.windChangePoints : null,
     greenChangePercentagePoints: isSelected ? selection.greenChangePercentagePoints : null,
     betterAlternativeExtraSeconds: selection.betterAlternativeExtraSeconds ?? null,
-    candidatesEvaluated: routes.length,
+    candidatesEvaluated: search?.evaluated ?? routes.length,
     strategy,
     ...(search ? { candidateSearch: search } : {})
   };

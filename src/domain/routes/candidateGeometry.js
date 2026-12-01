@@ -64,21 +64,21 @@ function sharesMostOfRoute(left, right) {
 }
 
 function createCandidateSet() {
+  const exactSignatures = new Set();
   const entries = [];
   function add(route) {
     if (!route.geometry?.coordinates?.length) return false;
     const exact = signature(route.geometry);
-    if (entries.some((entry) => entry.exact === exact)) return false;
+    if (exactSignatures.has(exact)) return false;
+    exactSignatures.add(exact);
     const description = describeGeometry(route.geometry);
     if (
       entries.some(
-        (entry) =>
-          sharesMostOfRoute(description, entry.description) &&
-          sharesMostOfRoute(entry.description, description)
+        (entry) => sharesMostOfRoute(description, entry) && sharesMostOfRoute(entry, description)
       )
     )
       return false;
-    entries.push({ exact, description });
+    entries.push(description);
     return true;
   }
   return { add };
