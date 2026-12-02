@@ -176,9 +176,9 @@ async function getLatestRun() {
  * Same time limit as the other queries of a route request (ADR-015). Segments without a row (the
  * index was never calculated, or the segment is newer) are simply missing from the map.
  */
-async function findGreenRatios(segmentIds) {
+async function findGreenRatios(segmentIds, timeoutMs = shadowConfig.queryTimeoutMs) {
   if (!segmentIds.length) return new Map();
-  const rows = await withRouteTimeout(shadowConfig.queryTimeoutMs, (transaction) =>
+  const rows = await withRouteTimeout(timeoutMs, (transaction) =>
     select(
       `SELECT segment_id AS "segmentId", green_ratio::float8 AS "greenRatio"
        FROM segment_vegetation WHERE segment_id IN (:segmentIds)`,

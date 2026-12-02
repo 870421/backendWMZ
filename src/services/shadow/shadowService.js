@@ -11,7 +11,7 @@ const defaultRepository = require('../../repositories/shadowRepository');
  * config.minSunElevationDeg the shadows are too long to project safely ('sun_too_low', ADR-015).
  */
 async function calculateSegmentShadows(
-  { segmentIds, ...solarInput },
+  { segmentIds, includeDataQuality = true, timeoutMs, ...solarInput },
   {
     repository = defaultRepository,
     solarCalculator = calculateSolarPosition,
@@ -21,7 +21,7 @@ async function calculateSegmentShadows(
   const requestedSegmentIds = validateSegmentIds(segmentIds);
   const solarPosition = solarCalculator(solarInput);
   const factors = shadowFactors(solarPosition);
-  const dataQuality = await repository.getUrbanDataQuality();
+  const dataQuality = includeDataQuality ? await repository.getUrbanDataQuality() : null;
 
   let skippedStatus = null;
   if (!factors) skippedStatus = 'sun_below_horizon';
@@ -43,7 +43,7 @@ async function calculateSegmentShadows(
   const segments = await repository.projectAndAssociateShadows({
     segmentIds: requestedSegmentIds,
     ...factors,
-    timeoutMs: config.queryTimeoutMs
+    timeoutMs: Math.min(timeoutMs ?? config.queryTimeoutMs, config.queryTimeoutMs)
   });
   const found = new Set(segments.map(({ segmentId }) => Number(segmentId)));
 

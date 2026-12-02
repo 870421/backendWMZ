@@ -33,14 +33,14 @@ function validateRoutes(routes) {
  * entire route, so a 3.7 km diagonal route measured 7,328 candidates against the full line to
  * keep 367 (8.6 s locally; ADR-016).
  */
-async function findSegmentsForRoutes(routes) {
+async function findSegmentsForRoutes(routes, timeoutMs = shadowConfig.queryTimeoutMs) {
   validateRoutes(routes);
   const serializedRoutes = JSON.stringify(
     routes.map(({ routeIndex, geometry }) => ({ routeIndex, geometry }))
   );
 
   // Same time limit as the shadow query: both run for every shaded-route request (ADR-015).
-  return withStatementTimeout(shadowConfig.queryTimeoutMs, (transaction) =>
+  return withStatementTimeout(timeoutMs, (transaction) =>
     sequelize.query(
       `WITH input_routes AS (
        SELECT (item->>'routeIndex')::integer AS route_index,

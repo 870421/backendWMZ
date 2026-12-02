@@ -891,9 +891,10 @@ Con todo en «Me da igual» los pesos son 0 y solo se calcula la ruta rápida (`
 
 **Tiempo extra en minutos** (`extraMinutes`): 0, 2, 5, 10 o 15, 5 por defecto. Una alternativa vale
 si dura como mucho la más rápida más esos minutos. Si hay alternativas mejores pero todas se pasan,
-`status` es `over_extra_time` (con `no_better_alternative` no hay ninguna mejor). A OpenRouteService
-se le pide `weight_factor` 1,25 hasta 5 minutos (como la Ruta Sombreada) y 1,4 con 10 y 15; los
-minutos son un tope, no una promesa: ORS no propone alternativas más largas que eso.
+`status` es `over_extra_time` (con `no_better_alternative` no hay ninguna mejor entre los
+recorridos evaluados). A OpenRouteService se le pide inicialmente `weight_factor` 1,25 hasta
+5 minutos y 1,4 con 10 y 15, además de `share_factor: 0.8` y `target_count: 3`. El factor de ORS
+limita el coste relativo del proveedor. El backend aplica por separado el límite exacto de minutos.
 `strategy.maximumExtraMinutes` dice el tope usado.
 
 Dentro de esos minutos se elige la alternativa que más cumple lo pedido (menor penalización media)
@@ -922,6 +923,27 @@ una ruta (`POST /api/routes/preferred`): el tiempo solo marca las respuestas.
 
 ### `POST /api/routes/preferred`
 
+La búsqueda V6 pide hasta tres recorridos en la primera llamada, reutiliza respuestas de
+Directions disponibles y alterna parámetros y puntos intermedios de distintos sectores del
+trayecto. El presupuesto sin carga es de hasta dieciséis llamadas (`ORS_SEARCH_MAX_CALLS`, rango
+1–16), incluidos los reintentos. Busca hasta veinte candidatos comparables dentro del margen
+(`ORS_SEARCH_TARGET`, rango 3–30), con hasta doce puntos intermedios por defecto
+(`ORS_SEARCH_WAYPOINTS`, rango 0–18) y hasta dos peticiones independientes en paralelo
+(`ORS_SEARCH_PARALLEL`). El plazo predeterminado de 10 s (`ORS_SEARCH_LATENCY_MS`) abarca
+meteorología, Directions y PostGIS. Se conserva
+la mejor ruta evaluada si se agota el plazo. Con dos búsquedas en curso se reduce el techo a
+14 llamadas, con tres a 6, con cinco a 3 y con diez a 1. La cuota disponible puede limitarlo
+antes. Sin preferencias activas solo se solicita la ruta rápida.
+
+Los parámetros de `.env.example` limitan Directions a 35 peticiones por 60 s, 1.800 por periodo
+diario y dos llamadas simultáneas, con reserva de 5 por minuto y 100 por periodo para recorridos
+básicos.
+La migración `20261201000001-create-directions-quota` coordina los procesos con la misma
+base de datos y clave. Se aplica con `npm run db:migrate` en local y con la migración habitual
+al desplegar. La caché es temporal, por proceso, y se desactiva con `ORS_DIRECTIONS_CACHE_SECONDS=0`.
+Consulta [la evaluación de candidatos](docs/route-candidates-evaluation.md) para reproducir
+la campaña y comparar configuraciones.
+
 El mismo cuerpo que `POST /api/routes/shaded` (puntos, `date`, `time` y `timeZone`) más
 `preferences` con las cuatro respuestas:
 
@@ -938,6 +960,11 @@ Devuelve `{ "comparison": { ... } }` con los campos del cálculo ponderado (ver 
 más abajo: `status`, `weights`, `wind`, `fastest`, `selected`, `additionalDurationSeconds`,
 `shadeChangePercentagePoints`, `windChangePoints`, `greenChangePercentagePoints`,
 `candidatesEvaluated`, `strategy`) más `preferences` (las respuestas y `hasPreference`).
+Cuando se ejecuta la búsqueda adaptativa, `candidateSearch` informa de peticiones efectivas
+(`calls`), geometrías recibidas (`received`), únicas (`unique`), descartes por similitud
+(`duplicates`) o retroceso (`backtracking`), candidatos dentro del margen (`withinTime`),
+evaluados (`evaluated`) y comparables (`eligible`). Incluye reutilización, posición de
+generación de la mejor alternativa y motivo de finalización.
 `POST /api/routes/weighted` ya no existe (`404`): los pesos no forman parte de la API.
 
 **Explicación (PBI-19, ADR-038).** `explanation` es `null` con `fastest_only`. Con una ruta elegida:

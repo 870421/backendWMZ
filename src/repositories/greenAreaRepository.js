@@ -15,11 +15,15 @@ const BBOX_MARGIN_DEG = 0.0006;
  * their name (null if they have none) and area, in one query. Same time limit as the other route
  * queries (ADR-015).
  */
-async function findAlongRoute(geometry, distanceM = ALONG_ROUTE_M) {
+async function findAlongRoute(
+  geometry,
+  distanceM = ALONG_ROUTE_M,
+  timeoutMs = shadowConfig.queryTimeoutMs
+) {
   if (geometry?.type !== 'LineString' || !Array.isArray(geometry.coordinates)) {
     throw new TypeError('geometry must be a GeoJSON LineString');
   }
-  return withStatementTimeout(shadowConfig.queryTimeoutMs, (transaction) =>
+  return withStatementTimeout(timeoutMs, (transaction) =>
     sequelize.query(
       `WITH route AS (
          SELECT ST_SetSRID(ST_GeomFromGeoJSON(:geometry), 4326) AS geom

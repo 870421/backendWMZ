@@ -1,6 +1,13 @@
 const { env } = require('../../config/env');
+const { candidateSearchConfig } = require('../../config/candidateSearchConfig');
+const { directionsQuota, keyHash, quotaError } = require('./directionsQuota');
+const { createDirectionsCache } = require('./directionsCache');
 
 const REQUEST_TIMEOUT_MS = 8000;
+const cache = createDirectionsCache({
+  ...candidateSearchConfig,
+  cacheSeconds: env.nodeEnv === 'test' ? 0 : candidateSearchConfig.cacheSeconds
+});
 
 function providerError(status, message) {
   return Object.assign(new Error(message), { status });
@@ -102,17 +109,53 @@ function normalizeRoutes(data) {
   return routes.length ? routes : null;
 }
 
-async function requestWalkingRoutes({ origin, destination, alternativeRoutes }) {
-  if (!env.openRouteServiceApiKey) {
-    throw providerError(503, 'Route calculation is not configured.');
+async function acquireSlot(hash, { optional, waitForSlot, deadline }) {
+  const until = Math.min(deadline, Date.now() + 1000);
+  for (;;) {
+    // eslint-disable-next-line no-await-in-loop
+    const lease = await directionsQuota.acquire(hash, optional);
+    if (lease.id) return lease;
+    if (lease.denied || !waitForSlot || Date.now() >= until) {
+      throw Object.assign(quotaError(), { reason: lease.denied ? 'quota' : 'busy' });
+    }
+    // eslint-disable-next-line no-await-in-loop
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
   }
+}
 
-  const coordinates = [normalizePoint(origin), normalizePoint(destination)];
-  const baseUrl = env.openRouteServiceDirectionsBaseUrl.replace(/\/$/, '');
-  const url = `${baseUrl}/foot-walking/geojson`;
+async function fetchRoutes(url, hash, body, options) {
+  const { optional = false, waitForSlot = !optional, budget, deadline = Infinity } = options;
+  if (Date.now() >= deadline) throw providerError(504, 'Route calculation timed out.');
+  if (budget && budget.calls + (budget.pending || 0) >= budget.maxCalls) {
+    throw Object.assign(quotaError(), { reason: 'budget' });
+  }
+  if (budget) Object.assign(budget, { pending: (budget.pending || 0) + 1 });
+  let lease;
+  try {
+    lease = await acquireSlot(hash, { optional, waitForSlot, deadline });
+    if (Date.now() >= deadline) {
+      await directionsQuota.release(hash, lease.id).catch(() => {});
+      throw providerError(504, 'Route calculation timed out.');
+    }
+    if (budget) {
+      Object.assign(budget, { calls: budget.calls + 1 });
+      if (optional && lease.remaining !== undefined) {
+        Object.assign(budget, {
+          remaining: Math.min(budget.remaining ?? Infinity, lease.remaining)
+        });
+      }
+    }
+  } finally {
+    if (budget) Object.assign(budget, { pending: budget.pending - 1 });
+  }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
+  const timer = setTimeout(
+    () => controller.abort(),
+    Math.min(REQUEST_TIMEOUT_MS, Math.max(1, deadline - Date.now()))
+  );
+  let observed;
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -121,25 +164,24 @@ async function requestWalkingRoutes({ origin, destination, alternativeRoutes }) 
         Authorization: env.openRouteServiceApiKey,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        coordinates,
-        preference: 'fastest',
-        instructions: true,
-        language: 'es',
-        ...(alternativeRoutes ? { alternative_routes: alternativeRoutes } : {})
-      }),
+      body,
       signal: controller.signal
     });
-
-    if (!response.ok) {
-      throw providerError(
-        response.status === 429 ? 429 : 502,
-        response.status === 429
-          ? 'Route provider quota has been exceeded. Please try again shortly.'
-          : 'Route provider is unavailable.'
-      );
+    observed = { headers: response.headers, status: response.status };
+    if (response.status === 403) {
+      const errorBody = await Promise.resolve()
+        .then(() => response.json())
+        .catch(() => null);
+      observed.quotaExceeded =
+        response.headers?.get('x-ratelimit-remaining') === '0' ||
+        /quota|rate limit/i.test(errorBody?.error?.message ?? errorBody?.message ?? '');
     }
-
+    if (response.status === 429 || observed.quotaExceeded) throw quotaError();
+    if (!response.ok) {
+      const error = providerError(502, 'Route provider is unavailable.');
+      error.retryable = response.status >= 500;
+      throw error;
+    }
     const routes = normalizeRoutes(await response.json());
     if (!routes) throw providerError(502, 'Invalid route provider response.');
     return routes;
@@ -148,28 +190,100 @@ async function requestWalkingRoutes({ origin, destination, alternativeRoutes }) 
       throw providerError(504, 'Route calculation timed out. Please try again.');
     }
     if (error.status) throw error;
-    // Never forward provider response bodies, URLs or credentials to clients/logs.
-    throw providerError(502, 'Route provider is unavailable.');
+    throw Object.assign(providerError(502, 'Route provider is unavailable.'), { retryable: true });
   } finally {
     clearTimeout(timer);
+    // A failed release expires on its own. Preserve the provider result on a database failure.
+    await directionsQuota.release(hash, lease.id, observed).catch(() => {});
   }
 }
 
-async function getFastestWalkingRoute(points) {
-  const [fastest] = await requestWalkingRoutes(points);
-  return fastest;
+function providerScope() {
+  const baseUrl = env.openRouteServiceDirectionsBaseUrl.replace(/\/$/, '');
+  const url = `${baseUrl}/foot-walking/geojson`;
+  const hash = keyHash(env.openRouteServiceApiKey);
+  return { hash, url, scope: `${hash}:${url}` };
 }
 
-// weightFactor: how much longer (in time, the preference is "fastest") an alternative may be.
-async function getAlternativeWalkingRoutes(points, { weightFactor = 1.25 } = {}) {
-  return requestWalkingRoutes({
-    ...points,
-    alternativeRoutes: {
-      target_count: 2,
-      weight_factor: weightFactor,
-      share_factor: 0.8
+function cachedWalkingAlternatives({ origin, destination }) {
+  if (!env.openRouteServiceApiKey) return [];
+  const { scope } = providerScope();
+  return cache.list(
+    `${scope}:${JSON.stringify([normalizePoint(origin), normalizePoint(destination)])}`
+  );
+}
+
+async function requestWalkingRoutes(
+  { origin, destination, alternativeRoutes, waypoint },
+  options = {}
+) {
+  if (!env.openRouteServiceApiKey) {
+    throw providerError(503, 'Route calculation is not configured.');
+  }
+
+  const coordinates = [
+    normalizePoint(origin),
+    ...(waypoint ? [normalizePoint(waypoint)] : []),
+    normalizePoint(destination)
+  ];
+  const { url, hash, scope } = providerScope();
+  const body = JSON.stringify({
+    coordinates,
+    preference: 'fastest',
+    instructions: true,
+    language: 'es',
+    ...(alternativeRoutes ? { alternative_routes: alternativeRoutes } : {}),
+    ...(waypoint ? { radiuses: [-1, 25, -1] } : {})
+  });
+  const fetchOnce = () => fetchRoutes(url, hash, body, options);
+  const group = alternativeRoutes ? `${scope}:${JSON.stringify(coordinates)}` : undefined;
+  const fetchWithRetry = async () => {
+    try {
+      return await fetchOnce();
+    } catch (error) {
+      const { retry, budget, deadline = Infinity } = options;
+      const retryFits = !budget || budget.calls + (budget.pending || 0) < budget.maxCalls;
+      if (!retry || !error.retryable || !retryFits || deadline - Date.now() < 600) throw error;
+      return fetchOnce();
     }
+  };
+  return cache.get(`${scope}:${body}`, fetchWithRetry, {
+    group,
+    profile: alternativeRoutes,
+    onReuse: options.onReuse
   });
 }
 
-module.exports = { getAlternativeWalkingRoutes, getFastestWalkingRoute };
+async function getFastestWalkingRoute(points, options) {
+  const [fastest] = await requestWalkingRoutes(points, options);
+  return fastest;
+}
+
+// ORS applies weightFactor to its relative routing cost. The user's minutes are checked locally.
+async function getAlternativeWalkingRoutes(
+  points,
+  { weightFactor = 1.25, shareFactor = 0.8, targetCount = 3, ...options } = {}
+) {
+  return requestWalkingRoutes(
+    {
+      ...points,
+      alternativeRoutes: {
+        target_count: targetCount,
+        weight_factor: weightFactor,
+        share_factor: shareFactor
+      }
+    },
+    options
+  );
+}
+
+function getWalkingRouteVia(points, waypoint, options) {
+  return requestWalkingRoutes({ ...points, waypoint }, options);
+}
+
+module.exports = {
+  cachedWalkingAlternatives,
+  getAlternativeWalkingRoutes,
+  getFastestWalkingRoute,
+  getWalkingRouteVia
+};

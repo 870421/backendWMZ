@@ -8,6 +8,8 @@ const {
 const defaultGreenAreaRepository = require('../../repositories/greenAreaRepository');
 const defaultRouteSegmentRepository = require('../../repositories/routeSegmentRepository');
 const { logger } = require('../../utils/logger');
+const { beforeDeadline } = require('../../utils/deadline');
+const { evaluationTimeout } = require('./routeCandidates');
 
 const unavailable = (reason) => ({ status: 'unavailable', reason });
 
@@ -23,7 +25,7 @@ function stepGeometry(route, step) {
  * calculation already projected (PBI-5.3): the steps are matched to the street segments with the
  * same query as the routes, and no shadow is calculated again.
  */
-async function stepShades(routes, segmentExposures, routeSegmentRepository) {
+async function stepShades(routes, segmentExposures, routeSegmentRepository, remaining) {
   const steps = [];
   routes.forEach((route, routeNumber) => {
     (route.steps ?? []).forEach((step) => {
@@ -34,7 +36,8 @@ async function stepShades(routes, segmentExposures, routeSegmentRepository) {
   const shades = routes.map(() => new Map());
   if (!steps.length) return shades;
   const coverage = await routeSegmentRepository.findSegmentsForRoutes(
-    steps.map(({ routeIndex, geometry }) => ({ routeIndex, geometry }))
+    steps.map(({ routeIndex, geometry }) => ({ routeIndex, geometry })),
+    ...(remaining ? [evaluationTimeout(remaining)] : [])
   );
   steps.forEach(({ routeNumber, step, routeIndex }) => {
     const rows = coverage.filter((row) => Number(row.routeIndex) === routeIndex);
@@ -45,10 +48,11 @@ async function stepShades(routes, segmentExposures, routeSegmentRepository) {
 }
 
 // One part of the explanation; if its data cannot be read it is left out, never the route.
-async function safely(part, compute) {
+async function safely(part, compute, remaining) {
   try {
-    return await compute();
+    return await (remaining ? beforeDeadline(compute, remaining) : compute());
   } catch (error) {
+    if (error.status === 504) return unavailable('route_deadline');
     logger.warn(`Route explanation without ${part}: ${error.message}`);
     return unavailable('error');
   }
@@ -74,6 +78,7 @@ async function explainComparison(
   } = {}
 ) {
   const { status, fastest, selected } = comparison;
+  const remaining = evidence.deadline === undefined ? null : () => evidence.deadline - Date.now();
   if (status !== 'selected' || !selected) {
     return {
       status,
@@ -102,31 +107,45 @@ async function explainComparison(
       })
     : unavailable('not_requested');
 
-  const sunShade =
+  const sunShadePromise =
     preferences.sunShade === 'any'
       ? unavailable('not_requested')
-      : await safely('shade', async () => {
-          if (!evidence.segmentExposures) return unavailable('no_shade_data');
-          const [fastestStepShade, selectedStepShade] = await stepShades(
-            [fastest, selected],
-            evidence.segmentExposures,
-            routeSegmentRepository
-          );
-          return explainSunShade({
-            kind: preferences.sunShade,
-            fastest,
-            selected,
-            fastestStepShade,
-            selectedStepShade
-          });
-        });
+      : safely(
+          'shade',
+          async () => {
+            if (!evidence.segmentExposures) return unavailable('no_shade_data');
+            const [fastestStepShade, selectedStepShade] = await stepShades(
+              [fastest, selected],
+              evidence.segmentExposures,
+              routeSegmentRepository,
+              remaining
+            );
+            return explainSunShade({
+              kind: preferences.sunShade,
+              fastest,
+              selected,
+              fastestStepShade,
+              selectedStepShade
+            });
+          },
+          remaining
+        );
 
-  const parks = preferences.preferParks
-    ? await safely('parks', async () =>
-        explainParks(await greenAreaRepository.findAlongRoute(selected.geometry))
+  const parksPromise = preferences.preferParks
+    ? safely(
+        'parks',
+        async () =>
+          explainParks(
+            await greenAreaRepository.findAlongRoute(
+              selected.geometry,
+              ...(remaining ? [undefined, evaluationTimeout(remaining)] : [])
+            )
+          ),
+        remaining
       )
     : unavailable('not_requested');
 
+  const [sunShade, parks] = await Promise.all([sunShadePromise, parksPromise]);
   return { status, time, wind, sunShade, parks, suggestion: null };
 }
 
