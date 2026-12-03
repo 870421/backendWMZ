@@ -131,6 +131,48 @@ describe('shadow projection and segment association (PostGIS)', () => {
   });
 });
 
+describe('building made of parts far apart (PostGIS)', () => {
+  // Like the kiosks of a park in the cadastre: one building, two small parts 40 m apart.
+  beforeAll(async () => {
+    await sequelize.query(
+      `TRUNCATE buildings, trees, street_segments, association_runs, unassociated_elements,
+         import_rejections, import_runs RESTART IDENTITY CASCADE`
+    );
+    await insertSegment('BETWEEN_PARTS', 20);
+    await insertSegment('WEST_OF_EAST_PART', 35);
+    const square = (x) =>
+      `((${X0 + x} ${Y0 - 2}, ${X0 + x + 2} ${Y0 - 2}, ${X0 + x + 2} ${Y0 + 2}, ${X0 + x} ${
+        Y0 + 2
+      }, ${X0 + x} ${Y0 - 2}))`;
+    await sequelize.query(
+      `INSERT INTO buildings (source, source_id, height_m, height_source, geom)
+       VALUES ('shadow-test', 'KIOSKS', 10, 'measured', ${toWgs84(
+         `MULTIPOLYGON(${square(0)}, ${square(40)})`
+       )})`
+    );
+    await sequelize.query(
+      `INSERT INTO segment_buildings (segment_id, building_id, distance_m, is_nearest)
+       SELECT s.id, b.id, ST_Distance(s.geom::geography, b.geom::geography), false
+       FROM street_segments s CROSS JOIN buildings b`
+    );
+  });
+
+  it('casts the shadow of each part, not of the space between them', async () => {
+    const segmentRows = await rows(`SELECT id, source_id FROM street_segments ORDER BY id`);
+    const projected = await shadowRepository.projectAndAssociateShadows({
+      segmentIds: segmentRows.map((row) => row.id),
+      lengthPerHeight: 1,
+      eastPerHeight: -1,
+      northPerHeight: 0
+    });
+    const bySource = Object.fromEntries(projected.map((row) => [row.segmentSourceId, row]));
+
+    // The shadows go 10 m west of each part: from -10 to 2 and from 30 to 42.
+    expect(bySource.BETWEEN_PARTS.shadedLengthM).toBe(0);
+    expect(bySource.WEST_OF_EAST_PART.shadedLengthM).toBeCloseTo(4, 1);
+  });
+});
+
 describe('long shadows on a route with distant segments (PostGIS)', () => {
   beforeAll(async () => {
     await sequelize.query(
