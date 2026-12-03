@@ -18,7 +18,8 @@ const {
   calculatePiecesWindExposure,
   parseRouteWind,
   routePieces,
-  unavailableRouteWindExposure
+  unavailableRouteWindExposure,
+  windStretches
 } = require('../../domain/wind/routeWindExposure');
 const { DEFAULT_OPENNESS } = require('../../domain/wind/streetOpenness');
 const { windIntensity } = require('../../domain/wind/windExposure');
@@ -26,7 +27,8 @@ const {
   getAlternativeWalkingRoutes
 } = require('../../integrations/openRouteService/directionsClient');
 const defaultOpenness = require('../../repositories/opennessRepository');
-const { getZaragozaWeather } = require('../weather/weatherService');
+const { getWindAt } = require('../weather/momentWindService');
+const { getWindForecast, getZaragozaWeather } = require('../weather/weatherService');
 const { candidateSearchConfig } = require('../../config/candidateSearchConfig');
 const { beforeDeadline } = require('../../utils/deadline');
 
@@ -42,20 +44,15 @@ const { opennessCache } = require('./routeMetricCache');
 const { searchRouteCandidates } = require('./searchRouteCandidates');
 
 /*
- * The wind of the request or, without one, the current Open-Meteo wind (PBI-7, cached five
- * minutes), whatever the date and time of the route (ADR-025). If Open-Meteo fails and wind does not
- * weigh, the routes are still calculated without their wind exposure.
+ * The wind of the request or, without one, the Open-Meteo wind of the moment of the route: the
+ * current one for a route of now and the forecast for another hour of the next 16 days
+ * (momentWindService). If Open-Meteo fails and wind does not weigh, the routes are still calculated
+ * without their wind exposure.
  */
-async function resolveWind(requested, weights, weather) {
+async function resolveWind(requested, weights, { when, ...sources }) {
   if (requested) return { ...requested, source: 'request', time: null };
   try {
-    const current = await weather();
-    return {
-      speedKmh: current.windSpeed,
-      directionDeg: current.windDirection,
-      source: 'open-meteo',
-      time: current.time
-    };
+    return await getWindAt(when, sources);
   } catch (error) {
     if (weights.wind > 0) throw error;
     return null;
@@ -115,7 +112,12 @@ async function withWindExposures(
     // The wind of each piece is kept for the explanation of the route (PBI-19).
     if (evidence && Number.isInteger(route.routeIndex))
       evidence.windPieces.set(route.routeIndex, pieces);
-    return { ...route, windExposure: calculatePiecesWindExposure(pieces, wind) };
+    return {
+      ...route,
+      windExposure: calculatePiecesWindExposure(pieces, wind),
+      // The wind of each stretch, to paint the route by wind on the map.
+      windStretches: windStretches(pieces, wind)
+    };
   });
 }
 
@@ -154,6 +156,8 @@ async function calculateWeightedRouteComparison(
     alternativesProvider,
     candidateSearch = searchRouteCandidates,
     weather = getZaragozaWeather,
+    windForecast = getWindForecast,
+    clock = Date.now,
     opennessRepository = defaultOpenness,
     // Optional: filled with what was measured (wind, wind of each piece, shade of each segment) so the
     // explanation of the route can reuse it (PBI-19). Not part of the result.
@@ -173,15 +177,21 @@ async function calculateWeightedRouteComparison(
     useSearch && hasEnvironmentalWeight(weights) && candidateSearch === searchRouteCandidates;
   const deadline = timed ? Date.now() + candidateSearchConfig.latencyMs : undefined;
   const weatherDeadline = Math.min(deadline ?? Infinity, Date.now() + 1500);
+  const windSources = {
+    weather,
+    forecast: windForecast,
+    when: { date: input?.date, time: input?.time, timeZone: input?.timeZone },
+    now: clock
+  };
   const wind = await (timed
     ? beforeDeadline(
-        () => resolveWind(requestedWind, weights, weather),
+        () => resolveWind(requestedWind, weights, windSources),
         () => weatherDeadline - Date.now()
       ).catch((error) => {
         if (error.status === 504) return null;
         throw error;
       })
-    : resolveWind(requestedWind, weights, weather));
+    : resolveWind(requestedWind, weights, windSources));
   if (evidence) {
     Object.assign(evidence, {
       wind,

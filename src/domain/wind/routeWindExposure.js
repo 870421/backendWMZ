@@ -95,6 +95,28 @@ function calculatePiecesWindExposure(pieces, { speedKmh, directionDeg }) {
   };
 }
 
+// Exposures closer than this (0-100) are joined in one stretch, so the answer stays small.
+const STRETCH_STEP_POINTS = 10;
+
+/*
+ * The wind of a route by stretches, to paint it on the map: consecutive pieces with about the same
+ * exposure (the one of the route, 0-100) are joined. from and to are positions in the coordinates of
+ * the route geometry. Below the calm threshold of ADR-024 every stretch is 0.
+ */
+function windStretches(pieces, { speedKmh, directionDeg }) {
+  const intensity = windIntensity(speedKmh);
+  const stretches = [];
+  pieces.forEach((piece) => {
+    const exposure =
+      100 * directionalAlignment(piece.bearingDeg, directionDeg, piece.openness) * intensity;
+    const level = Math.round(exposure / STRETCH_STEP_POINTS) * STRETCH_STEP_POINTS;
+    const last = stretches[stretches.length - 1];
+    if (last && last.exposure === level) last.to = piece.index;
+    else stretches.push({ from: piece.index - 1, to: piece.index, exposure: level });
+  });
+  return stretches;
+}
+
 function calculateRouteWindExposure(route, wind) {
   return calculatePiecesWindExposure(routePieces(route?.geometry), wind);
 }
@@ -122,5 +144,6 @@ module.exports = {
   directionalAlignment,
   parseRouteWind,
   routePieces,
-  unavailableRouteWindExposure
+  unavailableRouteWindExposure,
+  windStretches
 };

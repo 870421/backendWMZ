@@ -3,16 +3,11 @@ const { env } = require('../../config/env');
 const REQUEST_TIMEOUT_MS = 8000;
 const ZARAGOZA = { latitude: 41.6488, longitude: -0.8891 };
 
-async function getCurrentWeather() {
+async function requestForecast(params) {
   const url = new URL(`${env.openMeteoBaseUrl.replace(/\/$/, '')}/forecast`);
   url.searchParams.set('latitude', String(ZARAGOZA.latitude));
   url.searchParams.set('longitude', String(ZARAGOZA.longitude));
-  // Apparent temperature and gusts are optional: the recommended route (PBI-9.1, ADR-029) uses them
-  // when present.
-  url.searchParams.set(
-    'current',
-    'temperature_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code'
-  );
+  Object.entries(params).forEach(([name, value]) => url.searchParams.set(name, value));
   url.searchParams.set('timezone', 'Europe/Madrid');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -34,4 +29,22 @@ async function getCurrentWeather() {
   }
 }
 
-module.exports = { getCurrentWeather };
+function getCurrentWeather() {
+  // Apparent temperature and gusts are optional: the recommended route (PBI-9.1, ADR-029) uses them
+  // when present.
+  return requestForecast({
+    current:
+      'temperature_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code'
+  });
+}
+
+/** The forecast wind of every hour of one day (YYYY-MM-DD), for routes of another moment. */
+function getHourlyWind(date) {
+  return requestForecast({
+    hourly: 'wind_speed_10m,wind_direction_10m,wind_gusts_10m',
+    start_date: date,
+    end_date: date
+  });
+}
+
+module.exports = { getCurrentWeather, getHourlyWind };

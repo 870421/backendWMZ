@@ -108,13 +108,19 @@ async function projectAndAssociateShadows({
          ST_Buffer(ST_Transform(geom, 25830), crown_diameter_m / 2, 'quad_segs=8') AS base_geom
        FROM tree_candidate_rows
      ), building_shadows AS (
-       SELECT 'building'::text AS element_type, id AS element_id, source_id, height_m,
-         height_source, height_suspicious, NULL::double precision AS crown_diameter_m,
-         ST_ConvexHull(ST_Collect(
-           base_geom,
-           ST_Translate(base_geom, :eastPerHeight * height_m, :northPerHeight * height_m)
-         )) AS shadow_geom
-       FROM building_candidates
+       -- The hull of each part of the building, joined: some cadastral buildings are many small
+       -- parts far apart (the kiosks of a park), and one hull of all of them covered the park.
+       SELECT 'building'::text AS element_type, bc.id AS element_id, bc.source_id, bc.height_m,
+         bc.height_source, bc.height_suspicious, NULL::double precision AS crown_diameter_m,
+         parts.shadow_geom
+       FROM building_candidates bc
+       CROSS JOIN LATERAL (
+         SELECT ST_UnaryUnion(ST_Collect(ST_ConvexHull(ST_Collect(
+           part.geom,
+           ST_Translate(part.geom, :eastPerHeight * bc.height_m, :northPerHeight * bc.height_m)
+         )))) AS shadow_geom
+         FROM ST_Dump(bc.base_geom) AS part
+       ) parts
      ), tree_shadows AS (
        SELECT 'tree'::text AS element_type, id AS element_id, source_id, height_m,
          NULL::text AS height_source, NULL::boolean AS height_suspicious, crown_diameter_m,

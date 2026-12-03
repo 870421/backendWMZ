@@ -438,12 +438,15 @@ describe('weighted route service', () => {
       expect(result.status).toBe('no_better_alternative');
     });
 
+    // 21 June 2026 at 14:00 in Zaragoza (summer time, UTC+2): the moment of `input`.
+    const atRouteTime = () => Date.parse('2026-06-21T12:00:00Z');
+
     it('uses the current Open-Meteo wind without a wind in the request', async () => {
       weather.mockResolvedValue({ windSpeed: 50, windDirection: 0, time: '2026-11-06T12:00' });
 
       const result = await calculateWeightedRouteComparison(
         { ...input, weights: { wind: 100 } },
-        dependencies
+        { ...dependencies, clock: atRouteTime }
       );
 
       expect(result.wind).toEqual({
@@ -453,6 +456,58 @@ describe('weighted route service', () => {
         time: '2026-11-06T12:00'
       });
       expect(result.status).toBe('selected');
+    });
+
+    it('uses the forecast wind for a route of another hour of the next days', async () => {
+      const windForecast = jest.fn().mockResolvedValue({
+        speedKmh: 50,
+        directionDeg: 0,
+        gustsKmh: 70,
+        time: '2026-06-23T18:00'
+      });
+
+      const result = await calculateWeightedRouteComparison(
+        { ...input, date: '2026-06-23', time: '17:50', weights: { wind: 100 } },
+        { ...dependencies, clock: atRouteTime, windForecast }
+      );
+
+      expect(windForecast).toHaveBeenCalledWith({
+        kind: 'forecast',
+        date: '2026-06-23',
+        hour: 18
+      });
+      expect(weather).not.toHaveBeenCalled();
+      expect(result.wind).toEqual({
+        speedKmh: 50,
+        directionDeg: 0,
+        source: 'forecast',
+        time: '2026-06-23T18:00'
+      });
+      expect(result.status).toBe('selected');
+    });
+
+    it.each([
+      ['a day without forecast', '2026-08-30', jest.fn()],
+      [
+        'a failing forecast',
+        '2026-06-23',
+        jest.fn().mockRejectedValue(Object.assign(new Error('down'), { status: 502 }))
+      ]
+    ])('uses the current wind and says so for %s', async (_case, date, windForecast) => {
+      weather.mockResolvedValue({ windSpeed: 50, windDirection: 0, time: '2026-06-21T14:00' });
+
+      const result = await calculateWeightedRouteComparison(
+        { ...input, date, weights: { wind: 100 } },
+        { ...dependencies, clock: atRouteTime, windForecast }
+      );
+
+      expect(result.wind).toEqual({
+        speedKmh: 50,
+        directionDeg: 0,
+        source: 'open-meteo',
+        time: '2026-06-21T14:00',
+        forecastUnavailable: true
+      });
     });
 
     it('still compares shade when Open-Meteo fails and wind does not weigh', async () => {

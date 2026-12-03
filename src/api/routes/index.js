@@ -11,6 +11,7 @@ const { routePreferencesRouter } = require('./routePreferencesRoutes');
 const { routeRouter } = require('./routeRoutes');
 const { weatherRouter } = require('./weatherRoutes');
 const { segmentRouter } = require('./segmentRoutes');
+const { shadowRouter } = require('./shadowRoutes');
 
 const apiRouter = Router();
 
@@ -24,5 +25,6 @@ apiRouter.use('/recent-places', requireAuth, recentPlacesRouter);
 apiRouter.use('/route-favorites', requireAuth, routeFavoriteRouter);
 apiRouter.use('/weather', requireAuth, weatherRouter);
 apiRouter.use('/segments', requireAuth, segmentRouter);
+apiRouter.use('/shadows', requireAuth, shadowRouter);
 
 module.exports = { apiRouter };
