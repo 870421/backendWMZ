@@ -3,7 +3,8 @@ const {
   calculateRouteWindExposure,
   directionalAlignment,
   parseRouteWind,
-  routePieces
+  routePieces,
+  windStretches
 } = require('../../domain/wind/routeWindExposure');
 
 const route = (...coordinates) => ({ geometry: { type: 'LineString', coordinates } });
@@ -109,5 +110,25 @@ describe('parseRouteWind', () => {
         fields: expect.objectContaining({ [field]: expect.any(String) })
       })
     );
+  });
+});
+
+describe('windStretches', () => {
+  // North, north, then east: with wind from the north the first two pieces face it, the last not.
+  const pieces = routePieces(
+    route([-0.88, 41.65], [-0.88, 41.651], [-0.88, 41.652], [-0.879, 41.652]).geometry
+  );
+
+  it('joins consecutive pieces with the same wind and keeps their place in the geometry', () => {
+    expect(windStretches(pieces, strong(0))).toEqual([
+      { from: 0, to: 2, exposure: 100 },
+      { from: 2, to: 3, exposure: 0 }
+    ]);
+  });
+
+  it('is 0 everywhere with calm wind', () => {
+    expect(windStretches(pieces, { speedKmh: 5, directionDeg: 0 })).toEqual([
+      { from: 0, to: 3, exposure: 0 }
+    ]);
   });
 });
