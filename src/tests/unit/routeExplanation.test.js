@@ -190,6 +190,7 @@ describe('route explanation (PBI-19, ADR-038)', () => {
         ])
       ).toEqual({
         status: 'available',
+        streets: [],
         named: ['Parque Grande José Antonio Labordeta', 'Parque Pignatelli'],
         moreNamedCount: 0,
         unnamedCount: 2
@@ -210,6 +211,53 @@ describe('route explanation (PBI-19, ADR-038)', () => {
     it('is unavailable without green areas along the route or without data', () => {
       expect(explainParks([])).toEqual({ status: 'unavailable', reason: 'no_parks' });
       expect(explainParks(null)).toEqual({ status: 'unavailable', reason: 'no_green_data' });
+    });
+
+    // The chosen route, its green per step and the fastest one (#224).
+    function greenRoutes(greens) {
+      const fastest = route([
+        ['Calle del Coso', 400],
+        ['Paseo de Sagasta', 300]
+      ]);
+      const selected = route([
+        ['Paseo de Sagasta', 300],
+        ['Calle de Ávila', 200],
+        ['Paseo de la Constitución', 250],
+        ['Calle Corta', 60],
+        ['Calle de León XIII', 120]
+      ]);
+      const selectedStepGreen = new Map(selected.steps.map((step, i) => [step, greens[i]]));
+      return { fastest, selected, selectedStepGreen };
+    }
+
+    it('names the green streets of the chosen route that the fastest one does not take', () => {
+      // Sagasta is green but also on the fastest route; Calle Corta is too short; León XIII is
+      // under the threshold.
+      const routes = greenRoutes([90, 50, 80, 100, 49]);
+      expect(EXPLANATION_CONFIG.parksMinGreenPercentage).toBe(50);
+      expect(explainParks([{ name: 'Parque Pignatelli', areaM2: 30000 }], routes)).toEqual({
+        status: 'available',
+        streets: [
+          { street: 'Paseo de la Constitución', percentage: 80 },
+          { street: 'Calle de Ávila', percentage: 50 }
+        ],
+        named: ['Parque Pignatelli'],
+        moreNamedCount: 0,
+        unnamedCount: 0
+      });
+    });
+
+    it('names the streets also without parks along the route, and the shared ones if no other', () => {
+      const routes = greenRoutes([90, 10, 10, null, null]);
+      expect(explainParks([], routes)).toMatchObject({
+        status: 'available',
+        streets: [{ street: 'Paseo de Sagasta', percentage: 90 }],
+        named: []
+      });
+      expect(explainParks(null, greenRoutes([10, 10, 10, 10, 10]))).toEqual({
+        status: 'unavailable',
+        reason: 'no_green_data'
+      });
     });
   });
 

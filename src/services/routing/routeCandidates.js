@@ -71,6 +71,8 @@ function prepareRouteEvaluation(
   };
   const exposuresBySegmentId = new Map();
   const greenRatios = new Map();
+  // The green of each segment, for the green streets of «Por parques» (PBI-19).
+  if (evidence && includeVegetation) Object.assign(evidence, { greenRatios });
   let reference = referenceFromSolarPosition(solarPosition);
   let exposureStatus = null;
   let nextIndex = 0;

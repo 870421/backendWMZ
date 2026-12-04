@@ -1,4 +1,5 @@
 const { calculateRouteExposure } = require('../../domain/routes/routeExposure');
+const { calculateRouteVegetation } = require('../../domain/routes/routeVegetation');
 const {
   explainParks,
   explainSunShade,
@@ -7,11 +8,19 @@ const {
 } = require('../../domain/routes/routeExplanation');
 const defaultGreenAreaRepository = require('../../repositories/greenAreaRepository');
 const defaultRouteSegmentRepository = require('../../repositories/routeSegmentRepository');
+const defaultVegetationRepository = require('../../repositories/vegetationRepository');
 const { logger } = require('../../utils/logger');
 const { beforeDeadline } = require('../../utils/deadline');
 const { evaluationTimeout } = require('./routeCandidates');
 
 const unavailable = (reason) => ({ status: 'unavailable', reason });
+
+/*
+ * The explanation has its own short time after the search of the route, which may have used its 10 s
+ * (#224): without it the streets were left out just when the search took longest. Past it, each part
+ * that is not ready is left out and the frontend says it in general words, as before.
+ */
+const EXPLANATION_LATENCY_MS = 3000;
 
 // The geometry of one step: the coordinates between its way points.
 function stepGeometry(route, step) {
@@ -21,11 +30,10 @@ function stepGeometry(route, step) {
 }
 
 /*
- * The shade percentage of each named step of the two routes, from the segment exposures the route
- * calculation already projected (PBI-5.3): the steps are matched to the street segments with the
- * same query as the routes, and no shadow is calculated again.
+ * The street segments under each named step of the two routes, matched with the same query as the
+ * routes: [{ step, rows }] per route. The shade and the green of each step come from them.
  */
-async function stepShades(routes, segmentExposures, routeSegmentRepository, remaining) {
+async function stepCoverage(routes, routeSegmentRepository, remaining) {
   const steps = [];
   routes.forEach((route, routeNumber) => {
     (route.steps ?? []).forEach((step) => {
@@ -33,18 +41,60 @@ async function stepShades(routes, segmentExposures, routeSegmentRepository, rema
       if (geometry) steps.push({ routeNumber, step, geometry, routeIndex: steps.length });
     });
   });
-  const shades = routes.map(() => new Map());
-  if (!steps.length) return shades;
+  const byRoute = routes.map(() => []);
+  if (!steps.length) return byRoute;
   const coverage = await routeSegmentRepository.findSegmentsForRoutes(
     steps.map(({ routeIndex, geometry }) => ({ routeIndex, geometry })),
     ...(remaining ? [evaluationTimeout(remaining)] : [])
   );
   steps.forEach(({ routeNumber, step, routeIndex }) => {
     const rows = coverage.filter((row) => Number(row.routeIndex) === routeIndex);
-    const exposure = calculateRouteExposure({ distance: step.distance }, rows, segmentExposures);
-    if (exposure.status === 'available') shades[routeNumber].set(step, exposure.shadePercentage);
+    byRoute[routeNumber].push({ step, rows });
   });
-  return shades;
+  return byRoute;
+}
+
+/*
+ * The shade percentage of each named step, from the segment exposures the route calculation already
+ * projected (PBI-5.3): no shadow is calculated again.
+ */
+function stepShades(coverageByRoute, segmentExposures) {
+  return coverageByRoute.map((steps) => {
+    const shades = new Map();
+    steps.forEach(({ step, rows }) => {
+      const exposure = calculateRouteExposure({ distance: step.distance }, rows, segmentExposures);
+      if (exposure.status === 'available') shades.set(step, exposure.shadePercentage);
+    });
+    return shades;
+  });
+}
+
+/*
+ * The green percentage of each named step (PBI-10 phase B), from the green_ratio the route
+ * calculation already read; only the segments it did not read are queried.
+ */
+async function stepGreens(coverageByRoute, known, vegetationRepository, remaining) {
+  const greenRatios = new Map(known ?? []);
+  const missing = [
+    ...new Set(
+      coverageByRoute.flat().flatMap(({ rows }) => rows.map((row) => Number(row.segmentId)))
+    )
+  ].filter((id) => !greenRatios.has(id));
+  if (missing.length) {
+    const ratios = await vegetationRepository.findGreenRatios(
+      missing,
+      ...(remaining ? [evaluationTimeout(remaining)] : [])
+    );
+    missing.forEach((id) => greenRatios.set(id, ratios.get(id) ?? null));
+  }
+  return coverageByRoute.map((steps) => {
+    const greens = new Map();
+    steps.forEach(({ step, rows }) => {
+      const vegetation = calculateRouteVegetation({ distance: step.distance }, rows, greenRatios);
+      if (vegetation.status === 'available') greens.set(step, vegetation.greenPercentage);
+    });
+    return greens;
+  });
 }
 
 // One part of the explanation; if its data cannot be read it is left out, never the route.
@@ -61,8 +111,9 @@ async function safely(part, compute, remaining) {
 /**
  * Why the route of the answers suits them better than the fastest one, in streets, parks and minutes
  * (PBI-19, ADR-038), or, without a better route, a concrete change to try. It reuses what the route
- * calculation measured (`evidence`: the wind of each piece and the shade of each segment) and the ORS
- * steps; only the parks need a query of their own.
+ * calculation measured (`evidence`: the wind of each piece, the shade and the green of each segment)
+ * and the ORS steps; the parks and the segments of each step need a query of their own. With a timed
+ * search (evidence.deadline) it has EXPLANATION_LATENCY_MS of its own after it.
  *
  * @param {object} comparison as returned by the weighted comparison.
  * @param {object} preferences the answers and minutes of PBI-18.
@@ -74,11 +125,16 @@ async function explainComparison(
   evidence = {},
   {
     routeSegmentRepository = defaultRouteSegmentRepository,
-    greenAreaRepository = defaultGreenAreaRepository
+    greenAreaRepository = defaultGreenAreaRepository,
+    vegetationRepository = defaultVegetationRepository,
+    latencyMs = EXPLANATION_LATENCY_MS,
+    now = Date.now
   } = {}
 ) {
   const { status, fastest, selected } = comparison;
-  const remaining = evidence.deadline === undefined ? null : () => evidence.deadline - Date.now();
+  // Its own time from now, not what the search left.
+  const end = evidence.deadline === undefined ? null : now() + latencyMs;
+  const remaining = end === null ? null : () => end - now();
   if (status !== 'selected' || !selected) {
     return {
       status,
@@ -95,6 +151,13 @@ async function explainComparison(
     fastestDurationSeconds: fastest.duration,
     extraSeconds:
       comparison.additionalDurationSeconds ?? Math.max(0, selected.duration - fastest.duration)
+  };
+
+  // The segments of the steps, once for the shade and the green.
+  let coveragePromise = null;
+  const coverage = () => {
+    coveragePromise ??= stepCoverage([fastest, selected], routeSegmentRepository, remaining);
+    return coveragePromise;
   };
 
   const wind = preferences.avoidWind
@@ -114,11 +177,9 @@ async function explainComparison(
           'shade',
           async () => {
             if (!evidence.segmentExposures) return unavailable('no_shade_data');
-            const [fastestStepShade, selectedStepShade] = await stepShades(
-              [fastest, selected],
-              evidence.segmentExposures,
-              routeSegmentRepository,
-              remaining
+            const [fastestStepShade, selectedStepShade] = stepShades(
+              await coverage(),
+              evidence.segmentExposures
             );
             return explainSunShade({
               kind: preferences.sunShade,
@@ -134,13 +195,24 @@ async function explainComparison(
   const parksPromise = preferences.preferParks
     ? safely(
         'parks',
-        async () =>
-          explainParks(
-            await greenAreaRepository.findAlongRoute(
+        async () => {
+          const [areas, greens] = await Promise.all([
+            greenAreaRepository.findAlongRoute(
               selected.geometry,
               ...(remaining ? [undefined, evaluationTimeout(remaining)] : [])
-            )
-          ),
+            ),
+            // Without the green of the steps, the parks are still named.
+            coverage()
+              .then((byRoute) =>
+                stepGreens(byRoute, evidence.greenRatios, vegetationRepository, remaining)
+              )
+              .catch((error) => {
+                logger.warn(`Route explanation without green streets: ${error.message}`);
+                return null;
+              })
+          ]);
+          return explainParks(areas, { fastest, selected, selectedStepGreen: greens?.[1] });
+        },
         remaining
       )
     : unavailable('not_requested');
@@ -149,4 +221,4 @@ async function explainComparison(
   return { status, time, wind, sunShade, parks, suggestion: null };
 }
 
-module.exports = { explainComparison, stepGeometry };
+module.exports = { EXPLANATION_LATENCY_MS, explainComparison, stepGeometry };

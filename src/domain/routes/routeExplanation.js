@@ -17,6 +17,9 @@ const EXPLANATION_CONFIG = Object.freeze({
   sunShadeMinPercentage: 60,
   // And as the opposite one up to this percentage.
   sunShadeMaxOppositePercentage: 40,
+  // «Por parques»: a street counts as green from this percentage of its length with vegetation
+  // (green_ratio of its segments, ADR-026). Provisional, like the others (ADR-038).
+  parksMinGreenPercentage: 50,
   maxStreets: 2,
   maxParks: 3
 });
@@ -113,22 +116,29 @@ function explainWind(
 }
 
 /*
- * The shade of each named street, length-weighted over its steps whose shade could be measured
- * (stepShade: the shade percentage of each step, or null).
+ * A percentage of each named street (the shade or the green), length-weighted over its steps where
+ * it could be measured (stepValue: the percentage of each step, or null).
  */
-function streetsWithShade(route, stepShade) {
+function streetsWithPercentage(route, stepValue) {
   return routeStreets(route)
     .map((street) => {
       const measured = street.steps
-        .map((step) => ({ lengthM: step.distance, shade: stepShade.get(step) }))
-        .filter((item) => Number.isFinite(item.shade) && item.lengthM > 0);
+        .map((step) => ({ lengthM: step.distance, value: stepValue.get(step) }))
+        .filter((item) => Number.isFinite(item.value) && item.lengthM > 0);
       return {
         name: street.name,
         lengthM: street.lengthM,
-        shadePercentage: measured.length ? weightedMean(measured, (item) => item.shade) : null
+        percentage: measured.length ? weightedMean(measured, (item) => item.value) : null
       };
     })
-    .filter((street) => Number.isFinite(street.shadePercentage));
+    .filter((street) => Number.isFinite(street.percentage));
+}
+
+function streetsWithShade(route, stepShade) {
+  return streetsWithPercentage(route, stepShade).map(({ percentage, ...street }) => ({
+    ...street,
+    shadePercentage: percentage
+  }));
 }
 
 /*
@@ -173,21 +183,50 @@ function explainSunShade(
   };
 }
 
-/** «Por parques»: the named parks along the route (largest first) and how many green areas without a name. */
-function explainParks(areas, config = EXPLANATION_CONFIG) {
-  if (!Array.isArray(areas)) return { status: 'unavailable', reason: 'no_green_data' };
+/*
+ * «Por parques»: the green streets of the chosen route, those with at least parksMinGreenPercentage
+ * of vegetation and walked at least minStreetLengthM (preferably the ones the fastest route does not
+ * take), from the green of each step (selectedStepGreen, as the shade of explainSunShade).
+ */
+function greenStreets({ fastest, selected, selectedStepGreen }, config) {
+  if (!selected || !selectedStepGreen) return [];
+  const fastestNames = new Set(routeStreets(fastest).map((street) => street.name));
+  const green = streetsWithPercentage(selected, selectedStepGreen).filter(
+    (street) =>
+      street.lengthM >= config.minStreetLengthM &&
+      street.percentage >= config.parksMinGreenPercentage
+  );
+  const own = green.filter((street) => !fastestNames.has(street.name));
+  return (own.length ? own : green)
+    .sort((a, b) => b.lengthM - a.lengthM)
+    .slice(0, config.maxStreets)
+    .map((street) => ({ street: street.name, percentage: round(street.percentage) }));
+}
+
+/**
+ * «Por parques»: the green streets the chosen route goes by, the named parks along it (largest
+ * first) and how many green areas without a name.
+ */
+function explainParks(areas, streetsInput = {}, config = EXPLANATION_CONFIG) {
+  const streets = greenStreets(streetsInput, config);
+  if (!Array.isArray(areas) && !streets.length) {
+    return { status: 'unavailable', reason: 'no_green_data' };
+  }
   const named = [
     ...new Map(
-      areas
+      (areas ?? [])
         .filter((area) => area.name)
         .sort((a, b) => b.areaM2 - a.areaM2)
         .map((area) => [area.name, area.name])
     ).values()
   ];
-  const unnamedCount = areas.filter((area) => !area.name).length;
-  if (!named.length && !unnamedCount) return { status: 'unavailable', reason: 'no_parks' };
+  const unnamedCount = (areas ?? []).filter((area) => !area.name).length;
+  if (!named.length && !unnamedCount && !streets.length) {
+    return { status: 'unavailable', reason: 'no_parks' };
+  }
   return {
     status: 'available',
+    streets,
     named: named.slice(0, config.maxParks),
     moreNamedCount: Math.max(0, named.length - config.maxParks),
     unnamedCount

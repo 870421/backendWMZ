@@ -37,7 +37,8 @@ const answers = (overrides = {}) => ({
 describe('route explanation service (PBI-19, ADR-038)', () => {
   const routeSegmentRepository = { findSegmentsForRoutes: jest.fn() };
   const greenAreaRepository = { findAlongRoute: jest.fn() };
-  const repositories = { routeSegmentRepository, greenAreaRepository };
+  const vegetationRepository = { findGreenRatios: jest.fn() };
+  const repositories = { routeSegmentRepository, greenAreaRepository, vegetationRepository };
 
   beforeEach(() => jest.clearAllMocks());
 
@@ -111,10 +112,96 @@ describe('route explanation service (PBI-19, ADR-038)', () => {
     expect(greenAreaRepository.findAlongRoute).toHaveBeenCalledWith(selected.geometry);
     expect(explanation.parks).toEqual({
       status: 'available',
+      streets: [],
       named: ['Parque Pignatelli'],
       moreNamedCount: 0,
       unnamedCount: 1
     });
+  });
+
+  it('names the green streets with the green of each step, querying only the segments not read', async () => {
+    // Steps: 0 Paseo de Sagasta (fastest), 1 Doctor Horno Alcorta and 2 Ávila (chosen route).
+    routeSegmentRepository.findSegmentsForRoutes.mockResolvedValue([
+      { routeIndex: 0, segmentId: 10, overlapLengthM: 300 },
+      { routeIndex: 1, segmentId: 11, overlapLengthM: 250 },
+      { routeIndex: 2, segmentId: 12, overlapLengthM: 150 }
+    ]);
+    greenAreaRepository.findAlongRoute.mockResolvedValue([]);
+    vegetationRepository.findGreenRatios.mockResolvedValue(new Map([[12, 0.3]]));
+    const greenRatios = new Map([
+      [10, 0.9],
+      [11, 0.7]
+    ]);
+
+    const explanation = await explainComparison(
+      comparison,
+      answers({ preferParks: true }),
+      { greenRatios },
+      repositories
+    );
+
+    expect(vegetationRepository.findGreenRatios).toHaveBeenCalledWith([12]);
+    expect(explanation.parks).toEqual({
+      status: 'available',
+      streets: [{ street: 'Calle del Doctor Horno Alcorta', percentage: 70 }],
+      named: [],
+      moreNamedCount: 0,
+      unnamedCount: 0
+    });
+  });
+
+  it('has time of its own after a search that used all of its time (#224)', async () => {
+    routeSegmentRepository.findSegmentsForRoutes.mockResolvedValue([
+      { routeIndex: 1, segmentId: 11, overlapLengthM: 250 }
+    ]);
+    greenAreaRepository.findAlongRoute.mockResolvedValue([
+      { name: 'Parque Pignatelli', areaM2: 1 }
+    ]);
+    const segmentExposures = new Map([[11, { status: 'available', shadeRatio: 0.95 }]]);
+    const evidence = {
+      deadline: Date.now() - 1000,
+      segmentExposures,
+      greenRatios: new Map([[11, 0.8]])
+    };
+
+    const explanation = await explainComparison(
+      comparison,
+      answers({ sunShade: 'shade', preferParks: true }),
+      evidence,
+      repositories
+    );
+
+    expect(explanation.sunShade).toMatchObject({
+      status: 'available',
+      streets: [{ street: 'Calle del Doctor Horno Alcorta', percentage: 95 }]
+    });
+    expect(explanation.parks).toMatchObject({
+      status: 'available',
+      streets: [{ street: 'Calle del Doctor Horno Alcorta', percentage: 80 }]
+    });
+    // One query of the segments of the steps for the shade and the green.
+    expect(routeSegmentRepository.findSegmentsForRoutes).toHaveBeenCalledTimes(1);
+  });
+
+  it('past its own time leaves the slow parts out, for the general words of the frontend', async () => {
+    const slow = (value) =>
+      new Promise((resolve) => {
+        setTimeout(() => resolve(value), 200);
+      });
+    routeSegmentRepository.findSegmentsForRoutes.mockImplementation(() => slow([]));
+    greenAreaRepository.findAlongRoute.mockImplementation(() => slow([]));
+    const evidence = { deadline: Date.now() + 60_000, segmentExposures: new Map() };
+
+    const explanation = await explainComparison(
+      comparison,
+      answers({ sunShade: 'shade', preferParks: true }),
+      evidence,
+      { ...repositories, latencyMs: 30 }
+    );
+
+    expect(explanation.sunShade).toEqual({ status: 'unavailable', reason: 'route_deadline' });
+    expect(explanation.parks).toEqual({ status: 'unavailable', reason: 'route_deadline' });
+    expect(explanation.time.extraSeconds).toBe(60);
   });
 
   it('leaves a part out if its data cannot be read, never the route', async () => {
